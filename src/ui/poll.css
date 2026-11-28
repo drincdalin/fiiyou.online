@@ -1,0 +1,50 @@
+/* Polls on questions: the answers form in the composer (PollEditor) and the poll under a post (PollView), both in Poll.jsx. */
+
+/* composer */
+.pollform { margin: 0; padding: var(--s-3); border: 1px solid var(--g3); border-radius: var(--rad-m, 10px); background: var(--g1); display: grid; gap: var(--s-2); min-width: 0; }
+.pollform legend { padding: 0 var(--s-1); font-size: var(--fs-md); font-weight: 650; color: var(--ink2); }
+.pollform legend small { font-weight: 500; color: var(--muted); }
+.pollrow { display: flex; gap: var(--s-2); align-items: center; }
+.pollrow input { flex: 1; min-width: 0; min-height: 40px; padding: 0 12px; box-sizing: border-box; border: 1px solid var(--g3); border-radius: var(--rad-m, 10px); background: var(--g2); font-size: var(--fs-md); }
+.pollrow input:focus-visible { border-color: var(--accent-fg); }
+.pollx { flex: none; min-width: 36px; min-height: 36px; padding: 0; display: inline-grid; place-items: center; }
+.polladd { justify-self: start; display: inline-flex; gap: 6px; align-items: center; }
+.pollopts { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); align-items: center; }
+.pollcheck, .pollwhen { display: inline-flex; gap: var(--s-2); align-items: center; font-size: var(--fs-md); color: var(--ink2); }
+.pollwhen select { min-height: 36px; }
+
+/* the poll under a post */
+.poll { margin: var(--s-3) var(--s-4) var(--s-1); display: grid; gap: var(--s-2); }
+.poll ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
+.popt {
+  position: relative; display: flex; width: 100%; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 44px; padding: 0 14px; box-sizing: border-box;
+  border: 1px solid var(--g3); border-radius: var(--rad-m, 10px); background: var(--g1); color: var(--ink); font: inherit; font-size: var(--fs-md); text-align: left; cursor: pointer; overflow: hidden;
+  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+}
+.popt:hover:not(:disabled) { border-color: var(--accent-fg); }
+.popt:disabled { cursor: default; opacity: 1; }
+.popt.on { border-color: var(--accent-fg); }
+.popt .pbar { position: absolute; inset: 0 auto 0 0; background: var(--hover); transition: width var(--dur-2, 300ms) var(--ease-out); pointer-events: none; }
+.popt.on .pbar, .popt.lead .pbar { background: color-mix(in srgb, var(--accent-fg) 22%, transparent); }
+.popt .plabel, .popt .pnum { position: relative; z-index: 1; }
+.popt .plabel { display: inline-flex; gap: var(--s-2); align-items: center; min-width: 0; overflow-wrap: anywhere; }
+.popt.on .plabel { font-weight: 650; }
+.popt .pnum { flex: none; font-weight: 650; font-variant-numeric: tabular-nums; }
+.popt .pnum small { color: var(--muted); font-weight: 500; }
+.pmark { flex: none; width: 14px; height: 14px; box-sizing: border-box; border: 2px solid var(--g4); border-radius: 50%; }
+.pmark.sq { border-radius: 4px; }
+.pollmeta { display: flex; flex-wrap: wrap; gap: 4px var(--s-2); align-items: center; font-size: var(--fs-sm, 0.8rem); color: var(--muted); }
+.pollmeta .link { margin-left: auto; }
+.pollhid { display: inline-flex; gap: 4px; align-items: center; }
+.poll .acts { display: flex; gap: var(--s-2); }
+@media (prefers-reduced-motion: reduce) { .popt .pbar, .popt { transition: none; } }
+.pollswitch { justify-self: start; margin: 0; }
+
+/* account restriction notice (RestrictionBanner in useRestrictions.jsx) */
+.restrictbanner { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-3); border-radius: var(--rad-m, 10px); border: 1px solid var(--yellow); background: color-mix(in srgb, var(--yellow) 12%, var(--g1)); font-size: var(--fs-md); }
+.restrictbanner svg { flex: none; margin-top: 2px; }
+.restrictbanner p { margin: 2px 0 0; color: var(--ink2); }
+
+/* guestbook note actions: delete / report / moderate sit side by side in the last grid column */
+.gbacts { display: inline-flex; gap: 2px; align-items: start; }
+.gbacts > .ghost.sm { align-self: start; width: 32px; height: 32px; min-height: 0; padding: 0; display: inline-grid; place-items: center; }

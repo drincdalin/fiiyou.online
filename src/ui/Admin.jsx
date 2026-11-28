@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
 import { admin } from '../index.js';
 import { useImages, Avatar, ago } from './shared.jsx';
-import { DeletePlaceModal, DeleteContentModal, AccountActionModal } from './ModerationModals.jsx';
-import { Flag, UsersThree, HardDrives, ClipboardText, EnvelopeSimple } from '@phosphor-icons/react';
+import { DeletePlaceModal, DeleteContentModal, AccountActionModal, RestrictModal } from './ModerationModals.jsx';
+import { SCOPES } from '../lib/restrictions.js';
+import { Flag, UsersThree, HardDrives, ClipboardText, EnvelopeSimple, Prohibit } from '@phosphor-icons/react';
 import { PageLoading } from './states.jsx';
 
-const TAB_ICONS = { reports: Flag, users: UsersThree, emails: EnvelopeSimple, storage: HardDrives, log: ClipboardText };
+const TAB_ICONS = { reports: Flag, restrictions: Prohibit, users: UsersThree, emails: EnvelopeSimple, storage: HardDrives, log: ClipboardText };
 
 const mb = (n) => `${(n / 1048576).toFixed(1)} MB`;
 
 function Reports({ go, notify, refresh, role }) {
-  const [status, setStatus] = useState('open'); const [rows, setRows] = useState(null); const [dp, setDp] = useState(null); const [dc, setDc] = useState(null); const [da, setDa] = useState(null);
+  const [status, setStatus] = useState('open'); const [rows, setRows] = useState(null); const [dp, setDp] = useState(null); const [dc, setDc] = useState(null); const [da, setDa] = useState(null); const [rs, setRs] = useState(null);
   const load = () => admin.reports(status).then(setRows).catch((e) => { notify(e.message, 'err'); setRows([]); }); useEffect(() => { setRows(null); load(); }, [status]);
   const img = useImages((rows || []).flatMap((r) => [r.preview?.image_path, r.preview?.avatar_path]));
   const run = async (fn, msg) => { try { await fn(); notify(msg); await load(); refresh(); } catch (e) { notify(e.message || 'Failed', 'err'); } };
@@ -28,6 +29,7 @@ function Reports({ go, notify, refresh, role }) {
           {p && <button className="ghost sm" onClick={() => go('profile', p.author)}>Open profile</button>}
           {p && r.target_type === 'place' && <button className="ghost sm danger" onClick={() => setDp({ id: r.target_id, name: p.title, creator: p.author })}>Delete place…</button>}
           {p && r.target_type !== 'profile' && r.target_type !== 'place' && <button className="ghost sm danger" onClick={() => setDc({ type: r.target_type, id: r.target_id, reportId: r.id, author: p.author })}>Delete content…</button>}
+          {p && r.target_type !== 'place' && p.author_id && <button className="ghost sm danger" onClick={() => setRs({ id: p.author_id, username: p.author, preset: r.target_type === 'post_comment' || r.target_type === 'wall_comment' ? ['comments'] : r.target_type === 'post' ? ['posts'] : [] })}>Restrict author…</button>}
           {p && role === 'admin' && <button className="ghost sm danger" onClick={() => setDa({ mode: 'delete', id: p.author_id, username: p.author })}>Delete account…</button>}
           {p && role === 'admin' && <button className="ghost sm danger" onClick={() => setDa({ mode: 'ban', id: p.author_id, username: p.author, internal: r.reason })}>Ban &amp; delete…</button>}
           {status === 'open' && <><button className="primary sm" onClick={() => run(() => admin.setReport(r.id, 'reviewed'), 'Marked reviewed')}>Mark reviewed</button><button className="ghost sm" onClick={() => run(() => admin.setReport(r.id, 'dismissed'), 'Dismissed')}>Dismiss</button></>}
@@ -35,11 +37,13 @@ function Reports({ go, notify, refresh, role }) {
         </div></article>); })}
     {dp && <DeletePlaceModal place={dp} notify={notify} onClose={() => setDp(null)} onDone={() => { setDp(null); load(); refresh(); }} />}
     {da && <AccountActionModal target={da} notify={notify} onClose={() => setDa(null)} onDone={() => { setDa(null); load(); refresh(); }} />}
+    {rs && <RestrictModal target={rs} preset={rs.preset} notify={notify} onClose={() => setRs(null)} onDone={() => setRs(null)} />}
     {dc && <DeleteContentModal target={dc} notify={notify} onClose={() => setDc(null)} onDone={() => { setDc(null); load(); refresh(); }} />}
   </>);
 }
 
 function Users({ go, notify, refresh }) {
+  const [rs, setRs] = useState(null);
   const [q, setQ] = useState(''); const [rows, setRows] = useState([]); const [da, setDa] = useState(null);
   const [ex, setEx] = useState(null);   // people whose photo limit is lifted: null = loading, false = not available (migration 0059 not run yet)
   const loadEx = () => admin.photoExemptList().then(setEx).catch(() => setEx(false)); useEffect(() => { loadEx(); }, []);
@@ -58,11 +62,42 @@ function Users({ go, notify, refresh }) {
     <input placeholder="Search username or display name (empty = newest)" value={q} onChange={(e) => setQ(e.target.value)} />
     {rows.map((u) => (<div className="row" key={u.id}><Avatar src={img[u.avatar_path]} size={44} />
       <button className="link" onClick={() => go('profile', u.username)}><span>{u.display_name}{u.verified && <em className="badge vb">Verified</em>}{exIds.has(u.id) && <em className="badge">No photo limit</em>}</span><small>@{u.username} · joined {new Date(u.created_at).toLocaleDateString('ro-RO')} · {u.post_count} posts{u.open_reports > 0 ? ` · ${u.open_reports} open reports` : ''}</small></button>
-      <span className="acts"><button className={u.verified ? 'ghost sm' : 'primary sm'} onClick={() => verify(u)}>{u.verified ? 'Unverify' : 'Verify'}</button>{ex !== false && <button className="ghost sm" onClick={() => setExempt(u, !exIds.has(u.id))}>{exIds.has(u.id) ? 'Restore photo limit' : 'Lift photo limit'}</button>}<button className="ghost sm danger" onClick={() => setDa({ mode: 'delete', id: u.id, username: u.username })}>Delete…</button><button className="ghost sm danger" onClick={() => setDa({ mode: 'ban', id: u.id, username: u.username })}>Ban &amp; delete…</button></span></div>))}
+      <span className="acts"><button className={u.verified ? 'ghost sm' : 'primary sm'} onClick={() => verify(u)}>{u.verified ? 'Unverify' : 'Verify'}</button>{ex !== false && <button className="ghost sm" onClick={() => setExempt(u, !exIds.has(u.id))}>{exIds.has(u.id) ? 'Restore photo limit' : 'Lift photo limit'}</button>}<button className="ghost sm danger" onClick={() => setRs({ id: u.id, username: u.username })}>Restrict…</button><button className="ghost sm danger" onClick={() => setDa({ mode: 'delete', id: u.id, username: u.username })}>Delete…</button><button className="ghost sm danger" onClick={() => setDa({ mode: 'ban', id: u.id, username: u.username })}>Ban &amp; delete…</button></span></div>))}
+    {rs && <RestrictModal target={rs} notify={notify} onClose={() => setRs(null)} onDone={() => setRs(null)} />}
     {da && <AccountActionModal target={da} notify={notify} onClose={() => setDa(null)} onDone={() => { setDa(null); load(); refresh(); }} />}</>);
 }
 
-const MAIL_KINDS = { account_banned: 'Ban notice', account_deleted: 'Account deleted notice', post_removed: 'Post removed', comment_removed: 'Comment removed', content_removed: 'Place removed' };
+const SCOPE_LABEL = Object.fromEntries(SCOPES.map(([k, l]) => [k, l]));
+const left = (iso) => { const m = Math.max(0, Math.round((new Date(iso) - Date.now()) / 60000)); return m < 60 ? `${m} min left` : m < 2880 ? `${Math.round(m / 60)} h left` : `${Math.round(m / 1440)} days left`; };
+
+/** Everyone who is restricted right now (moderators and admins), a way to find a member and restrict them, and a way to lift one early. */
+function Restrictions({ go, notify }) {
+  const [rows, setRows] = useState(null); const [all, setAll] = useState(false); const [q, setQ] = useState(''); const [found, setFound] = useState([]); const [rs, setRs] = useState(null);
+  const load = () => admin.restrictions({ all }).then(setRows).catch((e) => { notify(e.message, 'err'); setRows([]); }); useEffect(() => { setRows(null); load(); }, [all]);
+  useEffect(() => { if (q.trim().length < 2) { setFound([]); return undefined; } const t = setTimeout(() => admin.staffSearchUsers(q).then(setFound).catch(() => setFound([])), 250); return () => clearTimeout(t); }, [q]);
+  const img = useImages(found.map((u) => u.avatar_path));
+  const lift = async (r) => { try { await admin.liftRestriction(r.id); notify(`Restriction lifted for @${r.username}`); load(); } catch (e) { notify(e.message || 'Could not lift it', 'err'); } };
+  return (<>
+    <div className="panel"><h3>Restrict a member</h3>
+      <p className="muted">Stops an account from posting, commenting or messaging for a set time. The person is told what, until when and why.</p>
+      <input placeholder="Search username or name" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a member" />
+      {found.map((u) => (<div className="row" key={u.id}><Avatar src={img[u.avatar_path]} size={40} /><button className="link" onClick={() => go('profile', u.username)}><span>{u.display_name}{u.restricted && <em className="badge vb">Restricted</em>}</span><small>@{u.username}</small></button>
+        <span className="acts"><button className="ghost sm danger" onClick={() => setRs({ id: u.id, username: u.username })}>Restrict…</button></span></div>))}</div>
+    <div className="tabs">{[[false, 'active'], [true, 'history']].map(([v, l]) => <button key={l} className={all === v ? 'on' : ''} onClick={() => setAll(v)}>{l}</button>)}</div>
+    {!rows ? <PageLoading /> : !rows.length ? <p className="empty">{all ? 'No restrictions yet.' : 'Nobody is restricted right now.'}</p> : rows.map((r) => (
+      <article className="panel arep" key={r.id}>
+        <header><button className="link" onClick={() => go('profile', r.username)}><b>{r.display_name || r.username}</b> <span className="muted">@{r.username}</span></button>
+          <span className={`badge${r.active ? ' vb' : ''}`}>{r.active ? left(r.expires_at) : r.lifted_at ? 'lifted' : 'ended'}</span></header>
+        <p>{r.scopes.map((s) => SCOPE_LABEL[s] || s).join(' · ')}</p>
+        <p className="muted"><small>Until {new Date(r.expires_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })} · by @{r.by_username || '?'} · {ago(r.created_at)}</small></p>
+        <p className="reason">The person was told: “{r.user_message}”</p>
+        {r.reason && <p className="muted"><small>Internal note: {r.reason}</small></p>}
+        {r.active && <div className="acts"><button className="ghost sm" onClick={() => lift(r)}>Lift now</button></div>}</article>))}
+    {rs && <RestrictModal target={rs} notify={notify} onClose={() => setRs(null)} onDone={() => { setRs(null); load(); }} />}
+  </>);
+}
+
+const MAIL_KINDS = { account_banned: 'Ban notice', account_restricted: 'Restriction notice', account_deleted: 'Account deleted notice', post_removed: 'Post removed', comment_removed: 'Comment removed', content_removed: 'Place removed' };
 const MAIL_STATUS = { pending: 'waiting', sending: 'stuck', failed: 'failed', sent: 'sent' };
 
 function Emails({ notify }) {
@@ -95,10 +130,10 @@ function Log() {
 
 export default function AdminView({ go, notify, role }) {
   const [tab, setTab] = useState('reports'); const [stats, setStats] = useState(null);
-  const tabs = role === 'admin' ? ['reports', 'users', 'emails', 'storage', 'log'] : ['reports', 'log'];     // moderators: reports + log only (display; the database enforces it)
+  const tabs = role === 'admin' ? ['reports', 'restrictions', 'users', 'emails', 'storage', 'log'] : ['reports', 'restrictions', 'log'];     // moderators: reports, restrictions + log only (display; the database enforces it)
   const refresh = () => { if (role === 'admin') admin.stats().then(setStats).catch(() => {}); }; useEffect(() => { refresh(); }, [role]);
   return (<div className="plain wide view"><div className="phead"><h2 className="ptitle">Admin</h2><small>Signed in as {role === 'admin' ? 'an administrator' : 'a moderator'}. Every action is logged.</small></div>
     {stats && <div className="stats4">{Object.entries(stats).map(([k, v]) => <div key={k} className={k === 'open_reports' && v > 0 ? 'hot' : ''}><b>{v}</b><small>{k.replace(/_/g, ' ')}</small></div>)}</div>}
     <div className="tabs">{tabs.map((t) => { const Ic = TAB_ICONS[t]; return <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}><Ic size={16} weight={tab === t ? 'fill' : 'bold'} aria-hidden="true" />{t}</button>; })}</div>
-    {tab === 'reports' && <Reports go={go} notify={notify} refresh={refresh} role={role} />}{tab === 'users' && role === 'admin' && <Users go={go} notify={notify} refresh={refresh} />}{tab === 'emails' && role === 'admin' && <Emails notify={notify} />}{tab === 'storage' && role === 'admin' && <Storage notify={notify} />}{tab === 'log' && <Log />}</div>);
+    {tab === 'reports' && <Reports go={go} notify={notify} refresh={refresh} role={role} />}{tab === 'restrictions' && <Restrictions go={go} notify={notify} />}{tab === 'users' && role === 'admin' && <Users go={go} notify={notify} refresh={refresh} />}{tab === 'emails' && role === 'admin' && <Emails notify={notify} />}{tab === 'storage' && role === 'admin' && <Storage notify={notify} />}{tab === 'log' && <Log />}</div>);
 }

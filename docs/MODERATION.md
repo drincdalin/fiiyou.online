@@ -34,3 +34,11 @@ Deleting an account (without a ban) now needs a reason and emails it to the pers
    - `"failed:..."` for a mail: the text after it is the mail server's own reason (wrong password, sender domain not verified at the provider, blocked port). Use port 465.
    - `"sent"`: it works. If new mails still stay pending afterwards, the webhook is the problem: run `supabase/moderation_webhook.sql` again and check `select tgname from pg_trigger where tgrelid = 'public.moderation_outbox'::regclass and not tgisinternal;`.
 3. Look at `docker compose logs -f functions`. No calls at all when a mail is queued means the trigger from step 4 is missing.
+
+## Polls and timed restrictions (migrations 0060 and 0061)
+
+Run in order, after 0059: `0060_polls.sql`, then `0061_account_restrictions.sql`. Deploy the front end after both (the app tolerates a missing 0061: members simply see no notice, and the Restrictions tab shows an error).
+
+- **Polls.** A "Question" is written as a question plus 2 to 6 answers (optionally several answers per person, optionally closing after 1 day to 30 days). Votes are anonymous: no client can read them, not even the author. Results show after you vote, once the poll closes, and always to the author. An open question without answers is still possible.
+- **Restrictions.** Moderators and admins can stop an account from **posting**, **commenting** (post comments and guestbook notes) or **messaging** for 1 hour to 1 year, from the Admin screen (Restrictions tab, Users tab, "Restrict author…" on a report) or from the small icon on any comment or guestbook note. Reading, liking, voting, friends and the profile keep working. The person is told what they cannot do, until when and why (banner + email); the internal note is staff-only. It ends by itself; "Lift now" ends it sooner. Moderators cannot restrict other moderators, and nobody can restrict an admin.
+- **Comment moderation.** Members can report any comment or guestbook note (it appears in Reports). Staff can remove it directly with a reason (the author is emailed it) without waiting for a report.

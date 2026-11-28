@@ -125,3 +125,31 @@ export async function findOrphans(graceMs = 2 * 3600e3) {
   return out;
 }
 export async function removeOrphans(found) { for (const b of ['media', 'audio']) if (found[b].length) await removeFiles(b, found[b].map((x) => x.path)); }
+
+// ---- timed account restrictions (migration 0061): stop an account from posting, commenting or messaging for a while ----
+/** Moderators and admins (not members). The person is told what they cannot do, until when, and why; the database re-checks the role. */
+export const RESTRICT_REASONS = [
+  ['guidelines', 'Violates Community Guidelines'],
+  ['spam', 'Spam / Commercial Abuse'],
+  ['abuse', 'Abuse / Harassment'],
+  ['explicit', 'Explicit or Inappropriate Content'],
+  ['custom', 'Custom Reason'],
+];
+const RESTRICT_SENTENCES = {
+  guidelines: 'Your account was restricted for violating our Community Guidelines.',
+  spam: 'Your account was restricted for spam or commercial abuse.',
+  abuse: 'Your account was restricted for abusive or harassing behaviour.',
+  explicit: 'Your account was restricted for explicit or inappropriate content.',
+};
+/** What the person reads (5-300 characters): the preset sentence plus the optional note, or just the note for a custom reason. */
+export const restrictMessage = (code, note) => {
+  const n = String(note || '').trim();
+  return (code === 'custom' ? n : [RESTRICT_SENTENCES[code], n].filter(Boolean).join(' ')).slice(0, 300);
+};
+/** scopes: any of 'posts' | 'comments' | 'messages'; hours 1..8760. internalNote is staff-only. Returns { id, expires_at, notified }. */
+export const restrictUser = (id, scopes, hours, internalNote, userMessage) => rpc('admin_restrict_user', { p_user: id, p_scopes: scopes, p_hours: hours, p_reason: internalNote || null, p_user_message: userMessage });
+export const liftRestriction = (id) => rpc('admin_lift_restriction', { p_id: id });
+/** Active ones by default; pass { all: true } for the history, { user } for one person. */
+export const restrictions = ({ all = false, user = null } = {}) => rpc('admin_restrictions', { p_active_only: !all, p_user: user, p_limit: 100 });
+/** Find a member by name (moderators may not use admin searchUsers). Rows: { id, username, display_name, avatar_path, restricted }. */
+export const staffSearchUsers = (q) => rpc('staff_search_users', { p_q: q || '', p_limit: 8 });

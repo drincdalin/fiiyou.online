@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { admin } from '../index.js';
 import { useDialog } from './shared.jsx';
+import { SCOPES, DURATIONS } from '../lib/restrictions.js';
 
 /** 'admin' | 'moderator' | null for the signed-in person. Cached for the session. Display only: the database re-checks every call. */
 let cached;
@@ -108,5 +109,41 @@ export function AccountActionModal({ target, onClose, onDone, notify }) {
     {ban && <input maxLength={300} placeholder="Internal note (optional, only admins see it)" value={internal} onChange={(e) => setInternal(e.target.value)} aria-label="Internal note" />}
     <label className="field"><span>Type <b>{target.username}</b> to confirm</span><input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false} /></label>
     <div className="acts"><button className="primary danger" disabled={busy || !ok}>{busy ? 'Working…' : label}</button><button type="button" className="ghost" onClick={onClose}>Cancel</button></div>
+  </form></div>);
+}
+
+/** Moderator / admin: stop an account from posting, commenting or messaging for a set time. The person is TOLD (what, until when, why), and emailed.
+ *  It ends by itself; a moderator can lift it sooner from the Restrictions tab. target = { id, username } */
+export function RestrictModal({ target, onClose, onDone, notify, preset = [] }) {
+  const dlg = useRef(null); useDialog(dlg, onClose);
+  const [scopes, setScopes] = useState(() => new Set(preset.length ? preset : ['comments'])); const [hours, setHours] = useState(24);
+  const [code, setCode] = useState('guidelines'); const [text, setText] = useState(''); const [internal, setInternal] = useState(''); const [busy, setBusy] = useState(false);
+  const msg = admin.restrictMessage(code, text); const ok = scopes.size > 0 && msg.length >= 5;
+  const toggle = (k) => setScopes((x) => { const y = new Set(x); if (y.has(k)) y.delete(k); else y.add(k); return y; });
+  const send = async (e) => {
+    e.preventDefault(); if (!ok || busy) return; setBusy(true);
+    try {
+      const r = await admin.restrictUser(target.id, [...scopes], Number(hours), internal.trim(), msg);
+      notify(`@${target.username} restricted until ${new Date(r.expires_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}${r?.notified ? ' · emailed' : ''}`);
+      onDone?.();
+    } catch (er) {
+      const m = String(er?.message || '');
+      notify(m.includes('forbidden') ? 'You are not allowed to restrict this account.' : m.includes('cannot_restrict_self') ? 'You cannot restrict your own account.'
+        : m.includes('reason_required') ? 'Write a message for the person (at least 5 characters).' : m.includes('bad_scope') ? 'Choose at least one thing to restrict.'
+          : m.includes('not_found') ? 'This account is already gone.' : /PGRST202|could not find the function|schema cache/i.test(m) ? 'The database is missing the latest update (migration 0061). Ask whoever runs the server to apply it.'
+            : (m || 'Could not restrict the account.'), 'err');
+      setBusy(false);
+    }
+  };
+  return (<div className="modal" onClick={onClose}><form className="panel mform" role="dialog" aria-modal="true" aria-label="Restrict account" ref={dlg} onClick={(e) => e.stopPropagation()} onSubmit={send}>
+    <h3>Restrict @{target.username}</h3>
+    <p className="muted">They can still read, like, vote and use their profile. The restriction ends by itself, and the person is told what they cannot do, until when and why.</p>
+    <fieldset className="rscopes"><legend>Block</legend>{SCOPES.map(([k, l]) => <label key={k} className="pollcheck"><input type="checkbox" checked={scopes.has(k)} onChange={() => toggle(k)} />{l}</label>)}</fieldset>
+    <label className="field"><span>For</span><select value={hours} onChange={(e) => setHours(e.target.value)}>{DURATIONS.map(([h, l]) => <option key={h} value={h}>{l}</option>)}</select></label>
+    <select value={code} onChange={(e) => setCode(e.target.value)} aria-label="Reason">{admin.RESTRICT_REASONS.map(([c, l]) => <option key={c} value={c}>{l}</option>)}</select>
+    <textarea rows="2" maxLength={300} required={code === 'custom'} placeholder={code === 'custom' ? 'Explain why (required, shown to the person)' : 'Optional extra note for the person'} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message to the person" />
+    {msg && <p className="muted" role="status"><small>The person will read: “{msg}”</small></p>}
+    <input maxLength={300} placeholder="Internal note (optional, only staff see it)" value={internal} onChange={(e) => setInternal(e.target.value)} aria-label="Internal note" />
+    <div className="acts"><button className="primary danger" disabled={busy || !ok}>{busy ? 'Working…' : 'Restrict account'}</button><button type="button" className="ghost" onClick={onClose}>Cancel</button></div>
   </form></div>);
 }

@@ -22,6 +22,7 @@ import './nav.css';         // navigation redesign: floating island on phones, r
 import './map.css';         // map screen layout: search row + one-line chips on phones, controls that never overlap (loads after nav.css)
 import './system.css';      // design system: type, spacing, motion and elevation tokens, shared states (loads last so it is the final word)
 import './composer.css';    // the post composer (after system.css so it has the last word on the older composer rules)
+import './poll.css';        // polls on questions (composer answers form + the poll under a post)
 import './refine.css';      // final polish: input + button pairs, icon centring, press feedback, tabular numbers
 import './fintech.css';     // final app-chrome polish: hairlines, radii, soft depth, control states (profiles excluded)
 import './phoneProfile.css';// phone profile per-device layout/theme (loads last so it has the final word)

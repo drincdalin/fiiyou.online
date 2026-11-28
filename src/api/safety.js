@@ -26,3 +26,8 @@ export const REPORT_CATEGORIES = [['spam', 'Spam or advertising'], ['explicit', 
 export async function reportContent(targetType, targetId, category, details) {
   unwrap(await supabase.rpc('submit_report', { p_type: targetType, p_id: targetId, p_category: category, p_details: details || null }));
 }
+
+/** My own active restrictions (0061): [{ scopes, expires_at, user_message }]. Never throws: before the migration it is simply an empty list. */
+export async function myRestrictions() {
+  try { return unwrap(await supabase.rpc('my_restrictions')) || []; } catch { return []; }
+}

@@ -9,9 +9,14 @@ import Comments from './Comments.jsx';
 import MentionInput from './MentionInput.jsx';
 import { loadPostDraft, savePostDraft, clearPostDraft } from '../lib/postDraft.js';
 import { RowsSkeleton } from './states.jsx';
+import PollView, { PollEditor } from './Poll.jsx';
+import { restrictedMessage } from '../lib/restrictions.js';
+import { RestrictionBanner, refreshRestrictions } from './useRestrictions.jsx';
+import { blankOptions, optionsProblem, cleanOptions } from '../lib/pollForm.js';
 
-/** Friendly text for the database's spam-guard errors (see spam_and_bans.sql). Returns null for any other error. */
+/** Friendly text for the database's spam-guard and account-restriction errors (see spam_and_bans.sql, 0061_account_restrictions.sql). Returns null for any other error. */
 export const spamMessage = (er) => {
+  const r = restrictedMessage(er); if (r) { refreshRestrictions(); return r; }   // also asks again, so the notice appears at once
   const m = `${er?.message || ''} ${er?.details || ''} ${er?.hint || ''}`;
   if (m.includes('rate_limit')) return 'You are posting too fast. Wait a few minutes and try again.';
   if (m.includes('spam_duplicate')) return 'You already posted that. Try saying something new.';
@@ -174,7 +179,7 @@ function PostContextMenu({ x, y, liked, onLike, onCopy, onOpen, onClose }) {
 
 export function PostCard({ p, me, img, go, onChange, onDelete, notify, expanded = false }) {
   const [edit, setEdit] = useState(false); const [body, setBody] = useState(p.body); const [title, setTitle] = useState(p.title || '');
-  const [open, setOpen] = useState(false); const [zoom, setZoom] = useState(false); const [rep, setRep] = useState(false); const [shr, setShr] = useState(false); const [menu, setMenu] = useState(false); const [zi, setZi] = useState(0); const touch = useTouchScreen(); const tapT = useRef(0); const cardTap = useRef({ t: 0, x: 0, y: 0 }); const [burst, setBurst] = useState(0); const [ctx, setCtx] = useState(null); const [pop, setPop] = useState(false); const [full, setFull] = useState(expanded); const moreBtn = useRef(null); const menuBox = useRef(null);
+  const [open, setOpen] = useState(false); const [zoom, setZoom] = useState(false); const [rep, setRep] = useState(false); const [repC, setRepC] = useState(null); const [shr, setShr] = useState(false); const [menu, setMenu] = useState(false); const [zi, setZi] = useState(0); const touch = useTouchScreen(); const tapT = useRef(0); const cardTap = useRef({ t: 0, x: 0, y: 0 }); const [burst, setBurst] = useState(0); const [ctx, setCtx] = useState(null); const [pop, setPop] = useState(false); const [full, setFull] = useState(expanded); const moreBtn = useRef(null); const menuBox = useRef(null);
   useEffect(() => {   // the post menu: Esc closes it and hands focus back, arrows move between items, the first item is focused on open
     if (!menu) return undefined; const items = () => [...(menuBox.current?.querySelectorAll('[role="menuitem"]') || [])]; requestAnimationFrame(() => items()[0]?.focus());
     const k = (e) => { if (e.key === 'Escape') { e.preventDefault(); setMenu(false); moreBtn.current?.focus(); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { const l = items(); if (!l.length) return; e.preventDefault(); const at = l.indexOf(document.activeElement); l[(at + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length].focus(); } };
@@ -228,13 +233,15 @@ export function PostCard({ p, me, img, go, onChange, onDelete, notify, expanded 
             {longText && <button type="button" className="pmorebtn" onClick={() => setFull(!full)} aria-expanded={full}>{full ? 'Show less' : 'Show more'}</button>}</>}
       </div>
     </div>
+    {p.kind === 'ask' && p.poll && <PollView p={p} me={me} onChange={onChange} fail={fail} />}
     <footer><button className={`like${p.liked ? ' on' : ''}${pop ? ' pop' : ''}`} onClick={like} aria-pressed={!!p.liked} aria-label={`${p.like_count} ${p.like_count === 1 ? 'like' : 'likes'}`}><Heart size={16} weight={p.liked ? 'fill' : 'bold'} aria-hidden="true" /><span className="cnt">{fmtCount(p.like_count)}</span></button>
       <button className="ghost sm" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`${p.comment_count} ${p.comment_count === 1 ? 'comment' : 'comments'}`}><ChatCircle size={16} weight="bold" aria-hidden="true" /><span className="lbl">Comments</span><span className="cnt">{fmtCount(p.comment_count)}</span></button>
       {p.visibility !== 'friends' && <button className="ghost sm pshare" onClick={() => setShr(true)} aria-label="Share"><ShareNetwork size={16} weight="bold" aria-hidden="true" /><span className="lbl">Share</span></button>}</footer>
-    {open && <Comments postId={p.id} postAuthorId={p.author_id} me={me} go={go} notify={notify} fail={fail} onTag={(t) => go('tag', t)}
+    {open && <Comments postId={p.id} postAuthorId={p.author_id} me={me} go={go} notify={notify} fail={fail} onTag={(t) => go('tag', t)} onReport={setRepC}
       onDelta={(d) => onChange({ ...p, comment_count: Math.max(0, p.comment_count + d) })} />}
     {zoom && <Lightbox items={[{ id: p.id, src, caption: p.body, likes: p.like_count, liked: p.liked }, ...extra.map((x) => ({ id: `${p.id}:${x}`, src: xi[x], caption: p.body, likes: p.like_count, liked: p.liked }))]} index={zi} onClose={() => setZoom(false)} onIndex={setZi} onLike={() => like()} />}
     {rep && <ReportModal target={{ type: 'post', id: p.id }} onClose={() => setRep(false)} notify={notify} />}
+    {repC && <ReportModal target={{ type: 'post_comment', id: repC }} onClose={() => setRepC(null)} notify={notify} />}
     {ctx && <PostContextMenu x={ctx.x} y={ctx.y} liked={!!p.liked} onLike={likeNow} onCopy={copyLink} onOpen={() => go('post', p.id)} onClose={() => setCtx(null)} />}
     {shr && <PostShareModal p={p} img={img} onClose={() => setShr(false)} notify={notify} />}
   </article>);
@@ -281,19 +288,19 @@ export function ReportModal({ target, onClose, notify }) {
 /** One composer for posts, questions and events. Stays one line until you focus it. fixedPlace = place id when posting from a map place.
  *  Up to 4 photos. The text is kept as a draft in this browser while you type, and "Publish later" schedules the post. */
 export function Composer({ me, places = [], fixedPlace = null, onPosted, notify }) {
-  const blank = { body: '', kind: 'status', visibility: 'public', place: fixedPlace || '', title: '', when: '', where: '' };
+  const blank = { body: '', kind: 'status', visibility: 'public', place: fixedPlace || '', title: '', when: '', where: '', poll: false, options: blankOptions(), multi: false, hours: '' };
   const scope = fixedPlace ? `place:${fixedPlace}` : 'home';
   const [f, setF] = useState(blank); const [files, setFiles] = useState([]); const [later, setLater] = useState(''); const [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState(false); const [open, setOpen] = useState(false); const [more, setMore] = useState(false); const [restored, setRestored] = useState(false); const [schedVer, setSchedVer] = useState(0);
   const ev = f.kind === 'event'; const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const formRef = useRef(null); const uid = useId(); const optId = `${uid}-opt`; const laterId = `${uid}-later`; const whenId = `${uid}-when`; const whereId = `${uid}-where`;
-  const pristine = !f.body.trim() && !f.title.trim() && !files.length && !later;   // nothing typed or chosen yet
+  const pristine = !f.body.trim() && !f.title.trim() && !files.length && !later && !cleanOptions(f.options).length;   // nothing typed or chosen yet
   const expanded = open || !pristine;                                              // so an empty composer can fold back up, whatever was clicked inside it
   const previews = useMemo(() => files.map((x) => URL.createObjectURL(x)), [files]);
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
   useEffect(() => {   // bring back an unfinished draft of this composer
     const d = loadPostDraft(me.id, scope); if (!d) return;
-    setF((x) => ({ ...x, ...d, kind: fixedPlace && d.kind === 'event' ? 'status' : d.kind || x.kind, place: fixedPlace || d.place || '' })); setRestored(true); setOpen(true);
+    setF((x) => { const kind = fixedPlace && d.kind === 'event' ? 'status' : d.kind || x.kind; return { ...x, ...d, kind, poll: kind === 'ask', place: fixedPlace || d.place || '' }; }); setRestored(true); setOpen(true);
   }, [me.id, scope]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const t = setTimeout(() => savePostDraft(me.id, scope, f), 400); return () => clearTimeout(t); }, [f, me.id, scope]);
   const take = (list) => {   // from the picker, a drop or a paste
@@ -304,9 +311,9 @@ export function Composer({ me, places = [], fixedPlace = null, onPosted, notify 
   };
   const addFiles = (e) => { const l = Array.from(e.target.files || []); e.target.value = ''; take(l); };
   const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
-  const discard = () => { clearPostDraft(me.id, scope); setF({ ...blank, kind: f.kind, visibility: f.visibility }); setRestored(false); };
+  const discard = () => { clearPostDraft(me.id, scope); setF({ ...blank, kind: f.kind, visibility: f.visibility, poll: f.kind === 'ask' }); setRestored(false); };
   /** Back to the one-line box. Only ever called when nothing has been written, so nothing is lost. The Post / Question / Event choice goes back to Post. */
-  const fold = () => { setOpen(false); setMore(false); setLater(''); setRestored(false); setF((x) => ({ ...x, body: '', title: '', when: '', where: '', kind: 'status' })); };
+  const fold = () => { setOpen(false); setMore(false); setLater(''); setRestored(false); setF((x) => ({ ...x, body: '', title: '', when: '', where: '', kind: 'status', poll: false, options: blankOptions(), multi: false, hours: '' })); };
   useEffect(() => {   // a click or tap anywhere else folds an empty composer
     if (!open || !pristine) return undefined;
     const away = (e) => { if (formRef.current && !formRef.current.contains(e.target)) fold(); };
@@ -314,18 +321,21 @@ export function Composer({ me, places = [], fixedPlace = null, onPosted, notify 
     return () => document.removeEventListener('pointerdown', away, true);
   }, [open, pristine]);   // eslint-disable-line react-hooks/exhaustive-deps
   const kinds = [['status', 'Post'], ['ask', 'Question'], ...(fixedPlace ? [] : [['event', 'Event']])];
-  const kindKeys = (e) => { const n = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0; if (!n) return; e.preventDefault(); const at = kinds.findIndex(([k]) => k === f.kind); const next = kinds[(at + n + kinds.length) % kinds.length][0]; setF({ ...f, kind: next }); requestAnimationFrame(() => e.currentTarget.querySelector('[aria-checked="true"]')?.focus()); };
+  const kindKeys = (e) => { const n = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0; if (!n) return; e.preventDefault(); const at = kinds.findIndex(([k]) => k === f.kind); const next = kinds[(at + n + kinds.length) % kinds.length][0]; setF({ ...f, kind: next, poll: next === 'ask' }); requestAnimationFrame(() => e.currentTarget.querySelector('[aria-checked="true"]')?.focus()); };
   const minLater = () => { const d = new Date(Date.now() + 2 * 60000); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
   const submit = async (e) => { e.preventDefault(); if (busy) return;
     const when = later ? new Date(later) : null;
     if (when && (Number.isNaN(+when) || +when < Date.now() + 60000)) return notify('Pick a time in the future.', 'err');
     if (when && ev && +when > +new Date(f.when)) return notify('The post should go out before the event starts.', 'err');
+    const withPoll = f.kind === 'ask' && f.poll;
+    if (withPoll) { const bad = optionsProblem(f.options); if (bad) return notify(bad, 'err'); }
     setBusy(true);
     try { const data = { body: f.body, kind: f.kind, title: ev ? f.title : null, eventAt: ev ? new Date(f.when).toISOString() : null, eventPlace: ev ? f.where || null : null,
-        visibility: f.visibility, placeId: fixedPlace || f.place || null, localityId: me.locality_id, imageFiles: files };
+        visibility: f.visibility, placeId: fixedPlace || f.place || null, localityId: me.locality_id, imageFiles: files,
+        poll: withPoll ? { options: cleanOptions(f.options), multi: f.multi, hours: f.hours || null } : null };
       if (when) await posts.schedulePost({ ...data, publishAt: when }); else await posts.createPost(data);
       clearPostDraft(me.id, scope); setRestored(false);
-      setF({ ...blank, kind: f.kind, visibility: f.visibility }); setFiles([]); setLater(''); setOpen(false);
+      setF({ ...blank, kind: f.kind, visibility: f.visibility, poll: f.kind === 'ask' }); setFiles([]); setLater(''); setOpen(false);
       if (when) { setSchedVer((v) => v + 1); notify(`Scheduled for ${when.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}`); } else { onPosted(); notify(ev ? 'Event published' : 'Posted'); }
     } catch (er) { notify(er.message === 'too_many_scheduled' ? 'You can have up to 20 scheduled posts.' : spamMessage(er) || er.message || 'Could not post', 'err'); } setBusy(false); };
   return (<>
@@ -335,14 +345,18 @@ export function Composer({ me, places = [], fixedPlace = null, onPosted, notify 
       onDragOver={(e) => { if (hasFiles(e)) { e.preventDefault(); setDrag(true); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDrag(false); }}
       onDrop={(e) => { if (hasFiles(e)) { e.preventDefault(); setDrag(false); take(e.dataTransfer.files); } }}
       onPaste={(e) => { const fl = Array.from(e.clipboardData?.files || []); if (fl.length) { e.preventDefault(); take(fl); } }}>
+      <RestrictionBanner scopes={['posts']} />
       {drag && <div className="dropnote" aria-hidden="true"><ImageSquare size={28} weight="bold" />Drop photos to attach</div>}
       {expanded && <div className="ckind" role="radiogroup" aria-label="What are you posting?" onKeyDown={kindKeys}>
-        {kinds.map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={f.kind === k} tabIndex={f.kind === k ? 0 : -1} className={f.kind === k ? 'on' : ''} onClick={() => setF({ ...f, kind: k })}>{l}</button>)}</div>}
+        {kinds.map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={f.kind === k} tabIndex={f.kind === k ? 0 : -1} className={f.kind === k ? 'on' : ''} onClick={() => setF({ ...f, kind: k, poll: k === 'ask' })}>{l}</button>)}</div>}
       {ev && <input className="ctitle" placeholder="Event title" aria-label="Event title" maxLength={100} required value={f.title} onChange={set('title')} />}
       <MentionInput as="textarea" rows={expanded ? 3 : 1} maxLength={1000} required placeholder={ev ? 'Details' : f.kind === 'ask' ? 'Ask your neighbours…' : "What's happening?"} aria-label={ev ? 'Event details' : f.kind === 'ask' ? 'Your question' : 'Write a post'} value={f.body} onFocus={() => setOpen(true)} onChange={set('body')}
         onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); if (f.body.trim() && !busy) e.currentTarget.form?.requestSubmit(); } }} />
       {restored && <small className="draftnote">Draft restored. <button type="button" className="link" onClick={discard}>Discard</button></small>}
       {expanded && <>
+        {f.kind === 'ask' && (f.poll ? <><PollEditor value={f} onChange={(v) => setF({ ...f, options: v.options, multi: v.multi, hours: v.hours })} />
+          <button type="button" className="link pollswitch" onClick={() => setF({ ...f, poll: false })}>Ask an open question instead (no answers)</button></>
+          : <button type="button" className="ghost sm pollswitch" onClick={() => setF({ ...f, poll: true })}>Add answers to vote on</button>)}
         {ev && <div className="cgrid">
           <div className="cf"><label htmlFor={whenId}>Starts</label><input id={whenId} type="datetime-local" required value={f.when} onChange={set('when')} /></div>
           <div className="cf"><label htmlFor={whereId}>Where</label><input id={whereId} placeholder="Where is it?" maxLength={120} value={f.where} onChange={set('where')} /></div></div>}
@@ -359,7 +373,7 @@ export function Composer({ me, places = [], fixedPlace = null, onPosted, notify 
             <button type="button" className="ghost cbtn" aria-expanded={more} aria-controls={more ? optId : undefined} onClick={() => setMore(!more)}><SlidersHorizontal size={18} weight="bold" aria-hidden="true" />Options</button></div>
           <div className="cfoot-r">
             {f.body.length > 800 && <small className={`ccount${f.body.length >= 980 ? ' hot' : ''}`} aria-live="polite">{f.body.length}/1000</small>}
-            <button className="primary cpost" title="Ctrl + Enter" disabled={!f.body.trim()} aria-busy={busy || undefined}>{later ? 'Schedule' : ev ? 'Publish' : 'Post'}</button></div></div></>}
+            <button className="primary cpost" title="Ctrl + Enter" disabled={!f.body.trim() || (f.kind === 'ask' && f.poll && !!optionsProblem(f.options))} aria-busy={busy || undefined}>{later ? 'Schedule' : ev ? 'Publish' : 'Post'}</button></div></div></>}
     </form>
     {!fixedPlace && <ScheduledList version={schedVer} notify={notify} />}
   </>);

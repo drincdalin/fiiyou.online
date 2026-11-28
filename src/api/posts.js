@@ -18,22 +18,35 @@ async function uploadAll(files, kind) {
   return { image_path: paths[0] || null, extra_images: paths.slice(1), all: paths };
 }
 
-/** kind: status | ask | event (event needs eventAt; title is for events). Images (imageFiles, or the old single imageFile) are compressed before upload. */
-export async function createPost({ body, kind = 'status', title = null, localityId = null, placeId = null, visibility = 'public', eventAt = null, eventPlace = null, imageFile = null, imageFiles = null }) {
+/** kind: status | ask | event (event needs eventAt; title is for events). Images (imageFiles, or the old single imageFile) are compressed before upload.
+ *  poll = { options: ['Yes', 'No', ...], multi: false, hours: null } turns a question into a poll (2-6 answers; hours = null never closes). It is created together
+ *  with the question in one database call (create_poll_post, 0060), so there is never a question without its answers. */
+export async function createPost({ body, kind = 'status', title = null, localityId = null, placeId = null, visibility = 'public', eventAt = null, eventPlace = null, imageFile = null, imageFiles = null, poll = null }) {
   const author_id = await uid();
   const up = await uploadAll(imageFiles || (imageFile ? [imageFile] : []), kind);
+  if (poll && kind === 'ask') {
+    const r = await supabase.rpc('create_poll_post', { p_body: body, p_options: poll.options, p_multi: !!poll.multi, p_hours: poll.hours ? Number(poll.hours) : null,
+      p_locality: localityId, p_place: placeId, p_visibility: visibility, p_image_path: up.image_path, p_extra_images: up.extra_images });
+    if (r.error) await Promise.all(up.all.map((x) => deleteImage(x).catch(() => {})));
+    return unwrap(r);
+  }
   const r = await supabase.from('posts').insert({ author_id, body, kind, title, locality_id: localityId, place_id: placeId, visibility,
     event_at: eventAt, event_place: eventPlace, image_path: up.image_path, ...(up.extra_images.length ? { extra_images: up.extra_images } : {}) }).select().single();   // the column only exists after 0029; single-photo posts keep working before it
   if (r.error) await Promise.all(up.all.map((x) => deleteImage(x).catch(() => {})));
   return unwrap(r);
 }
 
+/** Vote on a poll. ids = the option ids you pick ([] takes your vote back). Returns the poll as the database now shows it to you. */
+export async function votePoll(postId, ids) { return unwrap(await supabase.rpc('vote_poll', { p_post: postId, p_options: ids })); }
+/** The author ends their own poll early. Returns the poll. */
+export async function closePoll(postId) { return unwrap(await supabase.rpc('close_poll', { p_post: postId })); }
+
 /** Same fields as createPost plus publishAt (Date or ISO string). The post waits in scheduled_posts and is published at that time. */
-export async function schedulePost({ publishAt, body, kind = 'status', title = null, localityId = null, placeId = null, visibility = 'public', eventAt = null, eventPlace = null, imageFiles = null }) {
+export async function schedulePost({ publishAt, body, kind = 'status', title = null, localityId = null, placeId = null, visibility = 'public', eventAt = null, eventPlace = null, imageFiles = null, poll = null }) {
   const author_id = await uid();
   const up = await uploadAll(imageFiles, kind);
   const r = await supabase.from('scheduled_posts').insert({ author_id, publish_at: new Date(publishAt).toISOString(), body, kind, title, locality_id: localityId, place_id: placeId,
-    visibility, event_at: eventAt, event_place: eventPlace, image_path: up.image_path, extra_images: up.extra_images }).select().single();
+    visibility, event_at: eventAt, event_place: eventPlace, image_path: up.image_path, extra_images: up.extra_images, ...(poll && kind === 'ask' ? { poll: { options: poll.options, multi: !!poll.multi, hours: poll.hours ? Number(poll.hours) : null } } : {}) }).select().single();
   if (r.error) await Promise.all(up.all.map((x) => deleteImage(x).catch(() => {})));
   return unwrap(r);
 }

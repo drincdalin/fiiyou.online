@@ -10,6 +10,8 @@ import { friendlyError, ErrorState } from './errors.jsx';
 import { useDraftAutosave, DraftRestoreBar } from './draft.jsx';
 import { clearDraft } from '../lib/draftStore.js';
 import { visiblePoll, debounce } from '../lib/poll.js';
+import { RestrictionBanner, refreshRestrictions, clearRestrictions } from './useRestrictions.jsx';
+import { DeleteContentModal, RestrictModal, useStaffRole } from './ModerationModals.jsx';
 import { getInvite, clearInvite } from '../lib/invite.js';
 import { getConfirmLink, clearConfirmLink, takeLinkError } from '../lib/authLink.js';
 import { themeStyle } from './theme.js';
@@ -34,7 +36,7 @@ import { PasswordMeter } from './PasswordMeter.jsx';
 import Captcha, { CAPTCHA_ON } from './Captcha.jsx';
 import { registerSW, forgetDevice, syncPush, listenForOpen, clearDeliveredNotifications } from './push.js';
 import GithubActivity from './GithubActivity.jsx';
-import { Bell, CaretRight, Eye, EyeSlash, Check, GearSix, Heart, ListChecks, MagnifyingGlass, PencilSimple, ShareNetwork, SignOut, Trash, UserPlus, EnvelopeSimple } from '@phosphor-icons/react';
+import { Bell, CaretRight, Eye, EyeSlash, Check, GearSix, Heart, ListChecks, MagnifyingGlass, PencilSimple, ShareNetwork, SignOut, Trash, UserPlus, EnvelopeSimple, Flag, Gavel, Prohibit } from '@phosphor-icons/react';
 
 const BASE = import.meta.env.BASE_URL;
 /** A signed-in session whose email is not confirmed is never treated as an account (the profile does not exist until confirmation, see 0043). */
@@ -141,19 +143,30 @@ function NewPassword({ onDone }) {
 }
 
 function Guestbook({ profileId, go, own, meName, notify }) {
+  const staff = !!useStaffRole(); const [mod, setMod] = useState(null); const [rs, setRs] = useState(null); const [repW, setRepW] = useState(null);   // staff can remove a note with a reason; everyone else can report it
   const [rows, setRows] = useState([]); const [body, setBody] = useState(''); const [err, setErr] = useState('');
   const load = () => wall.listWall(profileId).then(setRows).catch((e) => setErr(friendlyError(e, 'Could not load the guestbook.'))); useEffect(() => { load(); }, [profileId]);
   const img = useImages(rows.map((r) => r.author.avatar_path));
   const send = async (e) => { e.preventDefault(); setErr(''); const text = body.trim(); if (!text) return;
     try { await wall.postOnWall(profileId, text); setBody(''); load(); } catch (er) { setErr(spamMessage(er) || (errorCode(er) === 'rate_limit' ? 'Slow down a bit.' : 'Cannot post here.')); } };
   return (<>
+    <RestrictionBanner scopes={['comments']} />
     <form className="inline" onSubmit={send}><input value={body} maxLength={500} onChange={(e) => setBody(e.target.value)} placeholder="Write something…" aria-label="Write on the guestbook" />
       <button className="primary" disabled={!body.trim()}>Send</button></form>
     {err && <p className="err">{err}</p>}
     {!rows.length && !err && <p className="muted">No messages yet. Say something.</p>}
     {rows.map((r) => (<div className="msg gb" key={r.id}><button className="who" onClick={() => go('profile', r.author.username)} aria-label="Open profile"><Avatar src={img[r.author.avatar_path]} size={38} /></button>
       <div><button className="ulink" onClick={() => go('profile', r.author.username)}><b>{r.author.display_name}</b> <span className="muted">@{r.author.username}</span></button><p><Rich text={r.body} onUser={(u) => go('profile', u)} /></p></div>
-      {(own || r.author.username === meName) ? <button className="ghost sm danger" aria-label="Delete message" onClick={() => wall.deleteWallComment(r.id).then(() => { notify('Message deleted'); load(); }).catch((e) => notify(e.message || 'Could not delete', 'err'))}><Trash size={14} weight="bold" aria-hidden="true" /></button> : <span />}</div>))}
+      {(() => { const mine = r.author.username === meName; const canDel = own || mine;
+        return (<span className="gbacts">
+          {canDel && <button className="ghost sm danger" aria-label="Delete message" onClick={() => wall.deleteWallComment(r.id).then(() => { notify('Message deleted'); load(); }).catch((e) => notify(e.message || 'Could not delete', 'err'))}><Trash size={14} weight="bold" aria-hidden="true" /></button>}
+          {!mine && !staff && <button className="ghost sm" aria-label="Report message" title="Report message" onClick={() => setRepW(r.id)}><Flag size={14} weight="bold" aria-hidden="true" /></button>}
+          {!mine && staff && <><button className="ghost sm" aria-label="Remove message as moderator" title="Remove as moderator (the author is emailed the reason)" onClick={() => setMod({ type: 'wall_comment', id: r.id, author: r.author.username })}><Gavel size={14} weight="bold" aria-hidden="true" /></button>
+            <button className="ghost sm" aria-label={`Restrict @${r.author.username}`} title={`Restrict @${r.author.username} for a while`} onClick={() => setRs({ id: r.author.id, username: r.author.username })}><Prohibit size={14} weight="bold" aria-hidden="true" /></button></>}
+        </span>); })()}</div>))}
+    {mod && <DeleteContentModal target={mod} notify={notify} onClose={() => setMod(null)} onDone={() => { setMod(null); load(); }} />}
+    {rs && <RestrictModal target={rs} preset={['comments']} notify={notify} onClose={() => setRs(null)} onDone={() => setRs(null)} />}
+    {repW && <ReportModal target={{ type: 'wall_comment', id: repW }} onClose={() => setRepW(null)} notify={notify} />}
   </>);
 }
 
@@ -496,6 +509,7 @@ export default function App() {
   useEffect(() => { if (route.legacyMe && me) navigate(`/${me.username.toLowerCase()}${route.edit ? '/edit' : ''}`, { replace: true }); }, [route.legacyMe, route.edit, me?.username]);   // old /me -> /<username>
   useEffect(() => { if (session && isConfirmed(session)) loadMe(); else { setMe(null); setMeErr(null); } }, [session, loadMe]);
   useEffect(() => { if (session && !isConfirmed(session)) auth.signOut().catch(() => {}); }, [session]);
+  useEffect(() => { if (me?.id) refreshRestrictions(); else clearRestrictions(); }, [me?.id]);   // what this person may not do right now (0061); forgotten on sign-out
   useEffect(() => {   // someone who is already a member opened an invite link: take them to the person who sent it
     if (!me || me.onboarded_at === null) return; const u = getInvite(); if (!u) return; clearInvite(); if (u !== me.username.toLowerCase()) navigate(`/${u}`);
   }, [me?.id, me?.onboarded_at]);   // eslint-disable-line react-hooks/exhaustive-deps

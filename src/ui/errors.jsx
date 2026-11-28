@@ -1,4 +1,5 @@
 import { plainError } from '../lib/plainError.js';
+import { restrictedMessage } from '../lib/restrictions.js';
 import { Component, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import './errors.css';
 
@@ -8,7 +9,7 @@ export function friendlyError(e, fallback) {
   if (offline) return 'You are offline. Check your connection and try again.';
   const msg = String(e?.message ?? e ?? '').trim();
   if (/failed to fetch|networkerror|network request failed|load failed|fetch failed|err_internet/i.test(msg)) return 'Could not reach the server. Check your connection and try again.';
-  return plainError(e, fallback);
+  return restrictedMessage(e) || plainError(e, fallback);   // a restricted account is told what it cannot do and until when
 }
 
 /* ---------- online / offline ---------- */
