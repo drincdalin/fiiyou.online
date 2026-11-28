@@ -24,6 +24,9 @@ export const setVerified = (id, on) => rpc('admin_set_verified', { p_profile: id
 export const searchUsers = (q) => rpc('admin_search_users', { p_q: q || '' });
 export const log = () => rpc('admin_log', { p_limit: 50 });
 export const setModerator = (id, on) => rpc('admin_set_moderator', { p_user: id, p_on: on });
+/** People exempted from the 15-photo limit (migration 0059). Rows: { id, username, display_name, avatar_path, granted_at }. Admin only. */
+export const photoExemptList = () => rpc('admin_photo_exempt_list');
+export const setPhotoExempt = (id, on) => rpc('admin_set_photo_exempt', { p_user: id, p_on: on });
 
 /** Predefined reasons for removing a place. 'custom' needs a written reason. Codes must match the CHECK on deletion_log. */
 export const DELETION_REASONS = [

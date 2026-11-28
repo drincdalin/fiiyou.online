@@ -47,3 +47,24 @@ test('the photo_limit code from the database reads as a sentence that names the 
   assert.match(plainError(new Error('photo_limit')), /up to 15 photos/);
   assert.match(plainError({ message: 'photo_limit', code: 'P0001' }), /up to 15 photos/);
 });
+
+test('a person whose limit was lifted gets their own number everywhere', () => {
+  assert.equal(photosLeft(15, 200), 185); assert.equal(photosLeft(200, 200), 0);
+  assert.equal(isOverPhotoLimit(16, 200), false); assert.equal(isOverPhotoLimit(201, 200), true);
+  assert.deepEqual(fitPhotos(['a', 'b', 'c'], 198, 200), { take: ['a', 'b'], skipped: 1, room: 2 });
+  assert.equal(photoLimitNote(15, 200), ''); assert.equal(photoLimitNote(14, 15), '');
+  assert.match(photoLimitNote(200, 200), /200 of 200/); assert.match(photoLimitNote(230, 200), /over the limit of 200/);
+  assert.match(addedPhotosMessage(2, 5, 200), /limit is 200 photos/);
+});
+
+test('a missing or nonsense limit falls back to 15, so a failed lookup never opens the gate', () => {
+  for (const bad of [undefined, null, 0, -1, NaN, 'x']) {
+    assert.equal(photosLeft(10, bad), 5); assert.equal(photoLimitNote(15, bad) !== '', true);
+  }
+});
+
+test('the maximum-reached code reads as a sentence and is not mixed up with the normal limit', () => {
+  assert.match(plainError(new Error('photo_limit_max')), /maximum number of photos/);
+  assert.match(plainError({ message: 'P0001: photo_limit_max' }), /maximum number of photos/);
+  assert.match(plainError({ message: 'P0001: photo_limit' }), /up to 15 photos/);
+});

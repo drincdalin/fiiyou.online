@@ -1247,14 +1247,14 @@ function StickersSection({ ctx }) {
 
 /** Stickers (decoration on the page) and the photo gallery. */
 function MediaTab({ ctx }) {
-  const { photos, addPhotos, busy } = ctx;
-  const note = photoLimitNote(photos.length);   // '' while there is room; otherwise says why "Add photos" is off
+  const { photos, photoLimit, addPhotos, busy } = ctx;
+  const note = photoLimitNote(photos.length, photoLimit);   // '' while there is room; otherwise says why "Add photos" is off
   const full = note !== '';
   return (
     <>
       <StickersSection ctx={ctx} />
-      <Section title="Photos" icon={Images} meta={photos.length ? `${photos.length}/${MAX_PHOTOS}` : undefined} hint={`Up to ${MAX_PHOTOS} photos. Drag to reorder, or use the arrows. Captions appear in the pop-up. Changes here save immediately.`}>
-        <FilePick multiple disabled={busy || full} block onFiles={addPhotos}>{full ? `Photo limit reached (${MAX_PHOTOS})` : 'Add photos'}</FilePick>
+      <Section title="Photos" icon={Images} meta={photos.length ? `${photos.length}/${photoLimit}` : undefined} hint={`Up to ${photoLimit} photos. Drag to reorder, or use the arrows. Captions appear in the pop-up. Changes here save immediately.`}>
+        <FilePick multiple disabled={busy || full} block onFiles={addPhotos}>{full ? `Photo limit reached (${photoLimit})` : 'Add photos'}</FilePick>
         {full && <p className="cz-hint" role="status">{note}</p>}
         {photos.length === 0 ? <Empty icon={Images}>No photos yet. Large photos are compressed automatically.</Empty> : <PhotoGrid ctx={ctx} />}
       </Section>
@@ -1274,6 +1274,7 @@ export default function Customizer({ draft, setDraft, onClose, reload, sel, setS
   const [err, setErr] = useState('');
   const [fl, setFl] = useState([]);
   const [locs, setLocs] = useState([]);
+  const [photoLimit, setPhotoLimit] = useState(MAX_PHOTOS);   // this person's photo limit (see social.myPhotoLimit)
   const [asking, setAsking] = useState(false);   // "Discard your changes?" prompt
   const narrow = usePhoneViewport();                                // a phone screen edits the phone layout directly: no device switch, no preview
   const [device, setDevice] = useState(() => (narrow ? 'phone' : 'desktop'));   // 'desktop' | 'phone'
@@ -1294,6 +1295,7 @@ export default function Customizer({ draft, setDraft, onClose, reload, sel, setS
 
   useEffect(() => { friends.listFriends().then(setFl).catch(() => {}); }, []);
   useEffect(() => { discover.listLocalities().then(setLocs).catch(() => {}); }, []);
+  useEffect(() => { social.myPhotoLimit().then(setPhotoLimit); }, []);   // 15, or more if the admin lifted the limit for this person (never rejects: falls back to 15)
   useEffect(() => { if (sel) setTab('Media'); }, [sel]);                      // selecting a sticker on the page jumps to its controls
   useEffect(() => { bodyRef.current?.scrollTo({ top: 0 }); }, [tab]);        // every tab starts at the top
   useEffect(() => {   // the draft only carries the desktop theme; load the saved phone_theme once
@@ -1471,13 +1473,13 @@ export default function Customizer({ draft, setDraft, onClose, reload, sel, setS
   // More files than free slots: the first ones that fit are added, the rest are left out and the person is told. If one upload fails halfway,
   // the ones that already went through are still shown (reload runs in `finally`), and the error explains what stopped.
   const addPhotos = (files) => {
-    const { take } = fitPhotos(files, photos.length);
-    if (!take.length) { setErr(friendlyError(new Error('photo_limit'))); return; }
+    const { take } = fitPhotos(files, photos.length, photoLimit);
+    if (!take.length) { setErr(friendlyError(new Error(photoLimit > MAX_PHOTOS ? 'photo_limit_max' : 'photo_limit'))); return; }
     run(async () => {
       let added = 0;
-      try { for (const f of take) { await social.addPhoto(f); added += 1; } }
+      try { for (const f of take) { await social.addPhoto(f, photoLimit); added += 1; } }
       finally { if (added) await reload(); }
-      notify(addedPhotosMessage(added, files.length));
+      notify(addedPhotosMessage(added, files.length, photoLimit));
     });
   };
   const movePhoto = (i, to) => {
@@ -1488,7 +1490,7 @@ export default function Customizer({ draft, setDraft, onClose, reload, sel, setS
 
   // Everything the tabs need, in one bundle.
   const ctx = {
-    draft, setDraft, th, r, stickers, s, sel, setSel, topZ, photos, img, fl, locs, busy,
+    draft, setDraft, th, r, stickers, s, sel, setSel, topZ, photos, photoLimit, img, fl, locs, busy,
     setTheme, setField, setMusic, setCard, drop, move, moveTop, setRule, setProp, dropProp,
     run, reload, notify, addCard, addSticker, deleteSticker, addPhotos, movePhoto, goTab: setTab, onClose,
     device, narrow, phoneTheme, setPhoneTheme, unsetPhoneTheme, phoneThemeOrig, setPhoneLayout, movePhone,

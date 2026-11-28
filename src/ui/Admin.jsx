@@ -41,13 +41,24 @@ function Reports({ go, notify, refresh, role }) {
 
 function Users({ go, notify, refresh }) {
   const [q, setQ] = useState(''); const [rows, setRows] = useState([]); const [da, setDa] = useState(null);
+  const [ex, setEx] = useState(null);   // people whose photo limit is lifted: null = loading, false = not available (migration 0059 not run yet)
+  const loadEx = () => admin.photoExemptList().then(setEx).catch(() => setEx(false)); useEffect(() => { loadEx(); }, []);
+  const exIds = new Set(Array.isArray(ex) ? ex.map((x) => x.id) : []);
   const load = () => admin.searchUsers(q).then(setRows).catch((e) => notify(e.message, 'err')); useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [q]);
-  const img = useImages(rows.map((u) => u.avatar_path));
+  const img = useImages([...rows.map((u) => u.avatar_path), ...(Array.isArray(ex) ? ex.map((x) => x.avatar_path) : [])]);
   const verify = async (u) => { try { await admin.setVerified(u.id, !u.verified); notify(u.verified ? 'Verification removed' : 'Profile verified'); load(); refresh(); } catch (e) { notify(e.message, 'err'); } };
-  return (<><input placeholder="Search username or display name (empty = newest)" value={q} onChange={(e) => setQ(e.target.value)} />
+  // The change is made by the database (admin only, written to the log); the list is read again so the screen shows what is really stored.
+  const setExempt = async (u, on) => { try { await admin.setPhotoExempt(u.id, on); notify(on ? `Photo limit lifted for @${u.username}` : `Photo limit restored for @${u.username}`); loadEx(); } catch (e) { notify(e.message, 'err'); } };
+  return (<><div className="panel exgroup"><div className="phead"><h3>Photo limit lifted</h3><small>{ex === false ? 'Not available yet' : ex ? `${ex.length} ${ex.length === 1 ? 'person' : 'people'}` : ''}</small></div>
+      {ex === false ? <p className="muted">Run supabase/migrations/0059_photo_limit_exempt.sql to use this.</p>
+        : ex && !ex.length ? <p className="muted">Nobody yet. Everyone can have up to 15 photos. Use “Lift photo limit” on a person below to let them add more (up to 200).</p>
+        : ex && ex.map((x) => (<div className="row" key={x.id}><Avatar src={img[x.avatar_path]} size={44} />
+          <button className="link" onClick={() => go('profile', x.username)}><span>{x.display_name}</span><small>@{x.username} · since {new Date(x.granted_at).toLocaleDateString('ro-RO')}</small></button>
+          <span className="acts"><button className="ghost sm" onClick={() => setExempt(x, false)}>Restore limit</button></span></div>))}</div>
+    <input placeholder="Search username or display name (empty = newest)" value={q} onChange={(e) => setQ(e.target.value)} />
     {rows.map((u) => (<div className="row" key={u.id}><Avatar src={img[u.avatar_path]} size={44} />
-      <button className="link" onClick={() => go('profile', u.username)}><span>{u.display_name}{u.verified && <em className="badge vb">Verified</em>}</span><small>@{u.username} · joined {new Date(u.created_at).toLocaleDateString('ro-RO')} · {u.post_count} posts{u.open_reports > 0 ? ` · ${u.open_reports} open reports` : ''}</small></button>
-      <span className="acts"><button className={u.verified ? 'ghost sm' : 'primary sm'} onClick={() => verify(u)}>{u.verified ? 'Unverify' : 'Verify'}</button><button className="ghost sm danger" onClick={() => setDa({ mode: 'delete', id: u.id, username: u.username })}>Delete…</button><button className="ghost sm danger" onClick={() => setDa({ mode: 'ban', id: u.id, username: u.username })}>Ban &amp; delete…</button></span></div>))}
+      <button className="link" onClick={() => go('profile', u.username)}><span>{u.display_name}{u.verified && <em className="badge vb">Verified</em>}{exIds.has(u.id) && <em className="badge">No photo limit</em>}</span><small>@{u.username} · joined {new Date(u.created_at).toLocaleDateString('ro-RO')} · {u.post_count} posts{u.open_reports > 0 ? ` · ${u.open_reports} open reports` : ''}</small></button>
+      <span className="acts"><button className={u.verified ? 'ghost sm' : 'primary sm'} onClick={() => verify(u)}>{u.verified ? 'Unverify' : 'Verify'}</button>{ex !== false && <button className="ghost sm" onClick={() => setExempt(u, !exIds.has(u.id))}>{exIds.has(u.id) ? 'Restore photo limit' : 'Lift photo limit'}</button>}<button className="ghost sm danger" onClick={() => setDa({ mode: 'delete', id: u.id, username: u.username })}>Delete…</button><button className="ghost sm danger" onClick={() => setDa({ mode: 'ban', id: u.id, username: u.username })}>Ban &amp; delete…</button></span></div>))}
     {da && <AccountActionModal target={da} notify={notify} onClose={() => setDa(null)} onDone={() => { setDa(null); load(); refresh(); }} />}</>);
 }
 

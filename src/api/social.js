@@ -5,13 +5,19 @@ const uid = async () => (await supabase.auth.getUser()).data.user.id;
 
 // ---------- photos (gallery) ----------
 export const listPhotos = async (profileId) => unwrap(await supabase.rpc('photos_of', { p_profile: profileId }));
-export async function addPhoto(file) {
+/** How many photos the signed-in person may have: 15, or more when the admin lifted the limit for them. The database answers (my_photo_limit, 0059);
+ *  if that function does not exist yet (migration not run) or the call fails, the default of 15 is used, so the screen is never left without a number. */
+export async function myPhotoLimit() {
+  try { const n = Number(unwrap(await supabase.rpc('my_photo_limit'))); return n >= 1 ? n : MAX_PHOTOS; }
+  catch { return MAX_PHOTOS; }
+}
+export async function addPhoto(file, limit = MAX_PHOTOS) {
   const owner_id = await uid();
   // Ask before uploading: a stale screen (or a second device) must not spend an upload on a photo that cannot be stored.
   // The database trigger limit_photos() is the real rule and still answers 'photo_limit' if two uploads race.
   const { count, error: countError } = await supabase.from('photos').select('id', { count: 'exact', head: true }).eq('owner_id', owner_id);
   if (countError) throw countError;
-  if ((count ?? 0) >= MAX_PHOTOS) throw new Error('photo_limit');
+  if ((count ?? 0) >= limit) throw new Error(limit > MAX_PHOTOS ? 'photo_limit_max' : 'photo_limit');
   const path = await uploadImage(file, 'photo');
   const { data } = await supabase.from('photos').select('position').eq('owner_id', owner_id).order('position', { ascending: false }).limit(1);
   const r = await supabase.from('photos').insert({ owner_id, path, position: (data?.[0]?.position ?? 0) + 1 }).select().single();
