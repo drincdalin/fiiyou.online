@@ -171,12 +171,12 @@
    Colour, border and focus carry the state; the geometry stays put.
    ------------------------------------------------------------------ */
 :is(.primary, .ghost, .like, .filebtn, .chip, .seg button, .tabs button,
-    .plain .row, .post, .newp button, .top button, .preset,
+    .plain .row, .post, .newp :is(button, a), .top :is(button, a), .preset,
     .nav > button, .navlinks button, .nav .more > .avbtn,
     .sresults button, .mapbar > button, .msearch .primary,
     .volbtn, .pimg img, .gtile img):not(.page *):hover,
 :is(.primary, .ghost, .like, .filebtn, .chip, .seg button, .tabs button,
-    .plain .row, .post, .newp button, .top button, .preset,
+    .plain .row, .post, .newp :is(button, a), .top :is(button, a), .preset,
     .nav > button, .navlinks button, .nav .more > .avbtn,
     .sresults button, .mapbar > button, .msearch .primary,
     .volbtn, .pimg img, .gtile img):not(.page *):active {
@@ -196,7 +196,7 @@
 .cmgif { max-width: 100% !important; }
 
 /* profile controls still keep their geometry too; only the owner's colours/fonts vary */
-:is(.top button, .page .volbtn, .page .like, .page .gtile img, .page .player .ctrl button):hover,
-:is(.top button, .page .volbtn, .page .like, .page .gtile img, .page .player .ctrl button):active {
+:is(.top :is(button, a), .page .volbtn, .page .like, .page .gtile img, .page .player .ctrl button):hover,
+:is(.top :is(button, a), .page .volbtn, .page .like, .page .gtile img, .page .player .ctrl button):active {
   transform: none !important;
 }

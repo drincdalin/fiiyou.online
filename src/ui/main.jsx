@@ -25,6 +25,10 @@ import './composer.css';    // the post composer (after system.css so it has the
 import './poll.css';        // polls on questions (composer answers form + the poll under a post)
 import './refine.css';      // final polish: input + button pairs, icon centring, press feedback, tabular numbers
 import './fintech.css';     // final app-chrome polish: hairlines, radii, soft depth, control states (profiles excluded)
+import './profileLinks.css';   // real links to profiles, posts and tags look like the buttons they replaced
+import './feedFinish.css';     // final finish for Home: post cards, mentions, sidebar card
+import './pullRefresh.css';   // pull-to-refresh on touch screens
+import './feedTuner.css';   // Feed Tuner: the tuner, the line above the feed and the first-time launch card (loads after fintech.css so it has the last word)
 import './phoneProfile.css';// phone profile per-device layout/theme (loads last so it has the final word)
 
 bootRouter();       // old /#/... links become real paths

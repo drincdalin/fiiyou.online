@@ -212,7 +212,7 @@ export default function ShareSheet({ data: incoming, onClose }) {
     const cur = built.current; if (!cur) return;
     if (navigator.canShare?.({ files: [cur.file] })) {
       try {
-        await navigator.share({ files: [cur.file], text: template === 'phone' ? `My fiiyou profile → ${profileUrl(slug)}` : promoShareText(template, slug) });
+        await navigator.share({ files: [cur.file], text: template === 'phone' ? `${data.shareOther ? `@${slug} on fiiyou` : 'My fiiyou profile'} → ${profileUrl(slug)}` : promoShareText(template, slug) });
         setNote('Shared.');
         return;
       } catch (e) {

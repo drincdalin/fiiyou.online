@@ -9,6 +9,7 @@ import { DeletePlaceModal, useStaffRole } from './ModerationModals.jsx';
 import { Crosshair, MagnifyingGlass, MapPin, Plus, UsersThree, X } from '@phosphor-icons/react';
 import './more.css';
 import LocalityPicker from './LocalityPicker.jsx';
+import { ProfileLink } from './router.jsx';
 
 /* The map screen. It lives in its own file so Leaflet (about 150 kB) is only downloaded when someone opens the map (App.jsx loads this file lazily). */
 /* ---------------- Map ---------------- */
@@ -24,7 +25,7 @@ function PlaceSheet({ place, me, go, notify, onClose, onChanged }) {
   const pics = (rows || []).filter((p) => p.image_path && img[p.image_path]);
   const change = (np) => setRows((r) => r.map((x) => (x.id === np.id ? np : x))); const drop = (id) => setRows((r) => r.filter((x) => x.id !== id));
   return (<aside className="sheet"><header><div><h3>{place.name}</h3>{place.description && <p className="muted">{place.description}</p>}</div><button className="ghost sm" onClick={onClose} aria-label="Close">✕</button></header>
-    {here.length > 0 && <div><h4>Friends who have been here</h4><div className="mlist">{here.map((p) => <button key={p.author_id} className="chip" onClick={() => go('profile', p.author_username)}><Avatar src={img[p.author_avatar_path]} size={26} />{p.author_display_name}</button>)}</div></div>}
+    {here.length > 0 && <div><h4>Friends who have been here</h4><div className="mlist">{here.map((p) => <ProfileLink username={p.author_username} key={p.author_id} className="chip"><Avatar src={img[p.author_avatar_path]} size={26} />{p.author_display_name}</ProfileLink>)}</div></div>}
     {pics.length > 0 && <div className="pstrip">{pics.map((p, i) => <button key={p.id} onClick={() => setLb(i)}><img src={img[p.image_path]} alt="" /></button>)}</div>}
     <Composer me={me} fixedPlace={place.id} onPosted={() => { load(); onChanged(); }} notify={notify} />
     {rows ? (rows.length ? rows.map((p) => <PostCard key={p.id} p={p} me={me} img={img} go={go} onChange={change} onDelete={drop} notify={notify} />) : <p className="empty">Nobody has posted here yet.</p>) : <div className="boot">Loading…</div>}

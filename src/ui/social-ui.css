@@ -10,7 +10,8 @@
   border: 0;
   background: none;
   font: inherit;
-  color: var(--accent);
+  font-weight: 650;
+  color: inherit;
   cursor: pointer;
   text-decoration: none;
 }
@@ -26,14 +27,14 @@
   background: none;
   min-height: 0;
   font: inherit;
-  font-weight: 600;
-  color: var(--accent);
+  font-weight: 650;
+  color: inherit;
   cursor: pointer;
   text-decoration: none;
 }
 span.mention { cursor: inherit; }
-button.mention:hover,
-button.mention:focus-visible { text-decoration: underline; }
+.mention:is(button, a):hover,
+.mention:is(button, a):focus-visible { text-decoration: underline; }
 
 /* ---------- comments: bubble (who + what) > actions (when, like, reply) > replies ---------- */
 .comments { border-top: 1px solid var(--t-border); padding: 14px 0 0; margin-top: 8px; }
@@ -56,7 +57,7 @@ button.mention:focus-visible { text-decoration: underline; }
 .cmop { font-size: 0.75em; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: var(--accent); color: var(--on-accent, #000); align-self: center; }
 .cmmeta { font-size: 0.85em; opacity: .5; font-weight: 400; }
 .cmtext { margin: 2px 0 0; font-size: 1em; font-weight: 400; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
-.cmtext .ulink { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--accent); cursor: pointer; }
+.cmtext .ulink { padding: 0; border: 0; background: none; font: inherit; font-weight: 650; color: inherit; cursor: pointer; }
 .cmtext .ulink:hover { text-decoration: underline; }
 .cmdel { margin-left: auto; padding: 3px; border: 0; background: none; color: inherit; line-height: 0; opacity: .45; cursor: pointer; }
 .cmdel:hover, .cmdel:focus-visible { opacity: 1; background: none; color: #ff5a5f; }
@@ -138,3 +139,8 @@ button.mention:focus-visible { text-decoration: underline; }
   .plike-stat { transition: none; }
   .plike-stat.pop svg, .plike-stat.pop b { animation: none; }
 }
+
+/* Remix: sits in the profile stats line beside the like chip; always accent-coloured so it reads as the special action */
+.plike-stat.remix { color: var(--accent-fg, var(--accent, #ff6b6b)); background: color-mix(in srgb, var(--accent-fg, var(--accent, #ff6b6b)) 11%, transparent); }
+.plike-stat.remix span { opacity: 1; font-weight: 600; }
+.plike-stat.remix:hover, .plike-stat.remix:focus-visible { background: color-mix(in srgb, var(--accent-fg, var(--accent, #ff6b6b)) 22%, transparent); color: var(--accent-fg, var(--accent, #ff6b6b)); }

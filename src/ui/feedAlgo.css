@@ -1,0 +1,115 @@
+/* FiiYou DIY: the builder (Settings), the line above the feed, and the first-time pop-up.
+   Only app tokens are used (--g1..g4, --ink, --muted, --accent, --rad-*, --s-*), so a person's chosen look repaints all of it.
+   Every class starts with "diy", so nothing here can touch another screen. Loaded after fintech.css so it has the last word on shared classes. */
+
+/* ---------- the builder ---------- */
+.diy { display: grid; gap: 12px; align-content: start; }
+.diy .shead { margin: 10px 0 0; }
+.diyhead { display: flex; align-items: flex-start; gap: 14px; padding: 16px; }
+.diyhead > div { flex: 1; min-width: 0; }
+.diyhead h3 { margin: 0 0 2px; }
+.diyhead p { margin: 0; line-height: 1.4; }
+.diystatus { flex: none; align-self: center; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--g4); background: var(--g2); color: var(--muted); font-size: var(--fs-sm); font-weight: 700; white-space: nowrap; }
+.diystatus.on { border-color: var(--accent); color: var(--accent-fg, var(--ink)); background: color-mix(in srgb, var(--accent) 12%, var(--g1)); }
+.diynote { margin: 0; }
+.diyhint { margin: 0; line-height: 1.4; }
+
+.diypresets { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.diypreset { position: relative; display: grid; gap: 3px; align-content: start; text-align: left; padding: 12px 38px 12px 14px; min-height: 64px; border: 2px solid var(--g3); border-radius: var(--rad-m); background: var(--g1); color: var(--ink); cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out); }
+.diypreset small { color: var(--muted); line-height: 1.35; }
+.diypreset:hover { border-color: var(--g4); background: var(--g2); }
+.diypreset.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--g1)); }
+.diypreset .diytick { position: absolute; top: 12px; right: 12px; color: var(--accent-fg, var(--accent)); }
+
+/* a signal row: the shared .srow, with the slider on the right (under the text on a phone) */
+.srow.diyrow > .diylevel { flex: none; display: flex; align-items: center; gap: 12px; width: min(300px, 46%); }
+.diylevel input[type=range] { flex: 1; min-width: 0; height: 28px; margin: 0; cursor: pointer; }
+.diyval { flex: none; width: 6.4em; text-align: right; font-size: var(--fs-sm); font-weight: 700; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.diyval.v0 { color: var(--muted); font-weight: 600; }
+.diyval.v4 { color: var(--accent-fg, var(--ink)); }
+.diyrow label { display: block; }
+
+.diybox { display: grid; padding: 0; overflow: hidden; }
+.diybox + .diybox { margin-top: 10px; }
+.diybox > .diyterms { padding: 14px 16px; }
+.diybox > .srow { border-top: 1px solid var(--g3); }
+.diybox > .diyhint, .diybox > .diyseg { padding: 0 16px 14px; }
+.diybox > .diyseg { padding-top: 0; }
+.diyterms { display: grid; gap: 10px; }
+.diyterms label b { display: block; }
+.diyterms label small { display: block; margin-top: 2px; color: var(--muted); line-height: 1.35; }
+.diyadd { display: flex; gap: 8px; }
+.diyadd input { flex: 1; min-width: 0; }
+.diyadd .ghost.sm { flex: none; }
+.diychips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.diychips li { display: inline-flex; align-items: center; gap: 2px; min-height: 34px; padding: 0 4px 0 12px; border-radius: 999px; border: 1px solid var(--g4); background: var(--g2); font-weight: 600; max-width: 100%; }
+.diychips li span { overflow-wrap: anywhere; }
+.diychips.more li { border-color: color-mix(in srgb, var(--accent) 55%, var(--g4)); }
+.diychips.less li { border-color: color-mix(in srgb, var(--red) 45%, var(--g4)); }
+.diychips button { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.diychips button:hover { background: var(--hover); color: var(--ink); }
+.diyseg { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.diyseg > span { display: inline-flex; align-items: center; gap: 6px; color: var(--ink2); font-weight: 650; }
+.diyseg .seg { flex: none; }
+
+/* on / off switch */
+.diyswitch { flex: none; position: relative; width: 48px; height: 28px; padding: 0; border-radius: 999px; border: 2px solid var(--g4); background: var(--g2); cursor: pointer; transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out); }
+.diyswitch i { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--muted); transition: transform var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out); }
+.diyswitch.on { background: var(--accent); border-color: var(--accent); }
+.diyswitch.on i { transform: translateX(20px); background: var(--on-accent); }
+
+.diysum { display: grid; gap: 8px; padding: 14px 16px; }
+.diysum h4 { margin: 0; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.diysum ul { margin: 0; padding-left: 1.1em; display: grid; gap: 4px; color: var(--ink2); line-height: 1.4; }
+
+/* Save bar: pinned to the bottom of the screen while you edit (above the dock on a phone) */
+.diyactions { position: sticky; bottom: 12px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px 10px 16px;
+  border: 2px solid var(--g3); border-radius: var(--rad-xl); background: color-mix(in srgb, var(--g1) 94%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: var(--lift-lg); }
+.diyactstate { display: inline-flex; align-items: center; gap: 6px; color: var(--ink2); font-weight: 650; }
+.diyactbtns { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.diyreset { justify-self: start; }
+
+/* ---------- Home: the line above the feed ---------- */
+.diyhome { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -2px 2px 2px; color: var(--muted); font-size: var(--fs-sm); line-height: 1.3; }
+.diyhome > svg { flex: none; }
+.diyhomet b { color: var(--ink2); }
+.diyhomes { color: var(--muted); }
+.diyedit { margin-left: auto; }
+.diylink { background: none; border: 0; padding: 0; display: inline; color: var(--accent-fg, var(--ink)); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.diylink:hover { color: var(--ink); }
+.diyempty .acts { justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+
+/* ---------- the first-time pop-up ---------- */
+.diymodal { z-index: 850; background: var(--scrim); }   /* above the app, below the in-app confirm dialogs (900) */
+.diyprompt { position: relative; justify-items: stretch; text-align: left; width: min(420px, 100%); gap: 12px; animation: d-pop .18s ease backwards; }
+.diypico { width: 48px; height: 48px; border-radius: 14px; color: var(--accent-fg, var(--accent)); background: color-mix(in srgb, var(--accent) 12%, var(--g1)); border-color: color-mix(in srgb, var(--accent) 40%, var(--g3)); }
+.diyprompt h3 { margin: 0; font-size: var(--fs-xl); letter-spacing: -.02em; }
+.diyptext { margin: 0; line-height: 1.5; color: var(--ink2); }
+.diypsmall { margin: 0; }
+.diypx { position: absolute; top: 10px; right: 10px; padding: .25rem .5rem; min-height: 0; }
+.diypeg { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.diypeg li { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--g4); background: var(--g2); font-weight: 600; font-size: var(--fs-sm); }
+.diypacts { display: grid; gap: 8px; margin-top: 4px; }
+.diypdismiss { justify-self: center; padding: 8px 12px; color: var(--muted); text-decoration: none; font-weight: 650; }
+.diypdismiss:hover { color: var(--ink); text-decoration: underline; }
+
+/* ---------- phones ---------- */
+@media (max-width: 700px) {
+  .diyactions { bottom: calc(var(--nav-h, 0px) + 8px); }   /* clear of the floating dock */
+}
+@media (max-width: 560px) {
+  .diyhead { flex-wrap: wrap; }
+  .diyhead > div { flex: 1 1 calc(100% - 54px); }   /* the text keeps the full row; the status chip drops underneath */
+  .diystatus { order: 3; align-self: flex-start; margin-left: 54px; }
+  .srow.diyrow > .diylevel { flex: 1 1 100%; width: 100%; }
+  .diyseg { align-items: stretch; flex-direction: column; }
+  .diyseg .seg { width: 100%; }
+  .diyseg .seg button { flex: 1; }
+  .diyactions { padding: 10px 12px; }
+  .diyactbtns { width: 100%; margin-left: 0; }
+  .diyactbtns > button { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .diyprompt, .diypreset, .diyswitch, .diyswitch i { animation: none; transition: none; }
+}

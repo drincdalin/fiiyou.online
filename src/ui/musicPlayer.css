@@ -174,6 +174,11 @@ html.mp-lock, html.mp-lock body { overflow: hidden; overscroll-behavior: none; }
 
 /* ---------- room for the dock; toasts step above it ---------- */
 html.mp-on body::after { content: ""; display: block; height: 80px; }
+/* A profile paints its own background on .page, so the spacer under <body> showed up as a black strip below it. There the room goes inside the page instead. */
+@media (min-width: 701px) {
+  html.mp-on:has(.page) body::after { display: none; }
+  html.mp-on .page { padding-bottom: 104px; }
+}
 html.mp-on .toast { bottom: 90px; }
 @media (max-width: 700px) {
   .mp-dock { --mp-w: calc(100vw - 16px); --mp-gap: 10px; --mp-orb: 56px; bottom: calc(var(--nav-h, 72px) - 4px); height: 66px; }

@@ -13,6 +13,7 @@ import PollView, { PollEditor } from './Poll.jsx';
 import { restrictedMessage } from '../lib/restrictions.js';
 import { RestrictionBanner, refreshRestrictions } from './useRestrictions.jsx';
 import { blankOptions, optionsProblem, cleanOptions } from '../lib/pollForm.js';
+import { ProfileLink } from './router.jsx';
 
 /** Friendly text for the database's spam-guard and account-restriction errors (see spam_and_bans.sql, 0061_account_restrictions.sql). Returns null for any other error. */
 export const spamMessage = (er) => {
@@ -200,15 +201,15 @@ export function PostCard({ p, me, img, go, onChange, onDelete, notify, expanded 
   const dropImg = async () => { try { await posts.updatePost(p.id, { body: p.body }, { removeImage: true, oldImage: p.image_path, oldExtras: extra }); onChange({ ...p, image_path: null, extra_images: [] }); } catch (e) { fail(e); } };
   const del = async () => { if (!(await ask({ title: 'Delete this post?', message: 'This cannot be undone.', confirmLabel: 'Delete', danger: true }))) return; try { await posts.deletePost(p.id, p.image_path, extra); window.dispatchEvent(new CustomEvent('fiiyou:postgone', { detail: p.id })); onDelete(p.id); notify('Post deleted'); } catch (e) { fail(e); } };
   const src = img[p.image_path]; const longText = (p.body || '').length > 360 || (p.body || '').split('\n').length > 7;
-  return (<article className={`post${p.author_official ? ' official' : ''}`}
+  return (<article data-pid={p.id} className={`post${p.author_official ? ' official' : ''}`}
     onClick={touch ? (e) => {   // double-tap on the card itself (photos have their own handler above); done by timing because phones do not all send a double-click event
       if (e.target.closest('a, button, input, textarea, select, .pimgs, .pimg, .pmenu')) return;
       const now = Date.now(); const l = cardTap.current;
       if (now - l.t < 320 && Math.hypot(e.clientX - l.x, e.clientY - l.y) < 40) { cardTap.current = { t: 0, x: 0, y: 0 }; likeNow(); } else cardTap.current = { t: now, x: e.clientX, y: e.clientY };
     } : undefined}
     onContextMenu={touch ? undefined : (e) => { if (e.target.closest('a, input, textarea, select') || window.getSelection()?.toString()) return; e.preventDefault(); setCtx({ x: e.clientX, y: e.clientY }); }}>
-    <header><button className="who" onClick={() => go('profile', p.author_username)}><Avatar src={img[p.author_avatar_path]} />
-      <span><b>{p.author_display_name}{p.author_official && <Verified />}</b><small>@{p.author_username} · <time dateTime={p.created_at} title={fullDate(p.created_at)}>{ago(p.created_at)}</time>{p.edited_at && ' · edited'}</small></span></button>
+    <header><ProfileLink username={p.author_username} className="who"><Avatar src={img[p.author_avatar_path]} />
+      <span><b>{p.author_display_name}{p.author_official && <Verified />}</b><small>@{p.author_username} · <time dateTime={p.created_at} title={fullDate(p.created_at)}>{ago(p.created_at)}</time>{p.edited_at && ' · edited'}</small></span></ProfileLink>
       {!edit && <div className="pmenuwrap"><button ref={moreBtn} className="ghost pmore" onClick={() => setMenu(!menu)} aria-label="More options" aria-haspopup="menu" aria-expanded={menu}><DotsThree size={24} weight="bold" aria-hidden="true" /></button>
         {menu && <><div className="pmenuback" onClick={() => setMenu(false)} /><div className="pmenu" role="menu" ref={menuBox}>
           {own ? <><button role="menuitem" onClick={() => { setMenu(false); setEdit(true); }}><PencilSimple size={18} weight="bold" aria-hidden="true" />Edit</button>
@@ -266,8 +267,8 @@ export function LikersModal({ load, go, onClose }) {
       <h3>Likes{rows && rows.length > 0 && <small>{rows.length}</small>}</h3>
       <button className="ghost likex" onClick={onClose} aria-label="Close"><X size={18} weight="bold" aria-hidden="true" /></button></div>
     {err ? <p className="err likemsg">{err}</p> : !rows ? <RowsSkeleton n={3} label="Loading likes" /> : !rows.length ? <p className="muted likemsg">No likes yet.</p>
-      : <ul className="likelist">{rows.map((r) => (<li key={r.id}><button className="likerow" onClick={() => { onClose(); go('profile', r.username); }}><Avatar src={img[r.avatar_path]} size={44} />
-        <span><b>{r.display_name}{r.is_official && <Verified />}</b><small>@{r.username}</small></span></button></li>))}</ul>}
+      : <ul className="likelist">{rows.map((r) => (<li key={r.id}><ProfileLink username={r.username} className="likerow" onNavigate={onClose}><Avatar src={img[r.avatar_path]} size={44} />
+        <span><b>{r.display_name}{r.is_official && <Verified />}</b><small>@{r.username}</small></span></ProfileLink></li>))}</ul>}
   </div></div>);
 }
 

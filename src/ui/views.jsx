@@ -1,19 +1,23 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { visiblePoll, debounce } from '../lib/poll.js';
 import { posts, social, friends, discover, profiles } from '../index.js';
-import { useImages, Avatar, ago, reducedMotion, useTouchScreen } from './shared.jsx';
+import { useImages, Avatar, ago, reducedMotion, useTouchScreen, Rich } from './shared.jsx';
 import { PostCard, Composer, Lightbox, ReportModal } from './parts.jsx';
 import { SharedPostCard, decodeSharedPost, previewText } from './PostShare.jsx';
 import { decodeGif, encodeGif } from '../lib/gifs.js';
 import { restrictedMessage } from '../lib/restrictions.js';
+import { useFeedAlgo, useRankedFeed, useSeenTracker } from './FeedTuner.jsx';
+import { publishSample } from '../lib/feedAlgoStore.js';
+import PullToRefresh from './PullToRefresh.jsx';
 import { RestrictionBanner, refreshRestrictions } from './useRestrictions.jsx';
 import GifPicker from './GifPicker.jsx';
 import { MessageMenu, MessageEditor, MessageSheet } from './MessageMenu.jsx';
 import { ask } from './dialog.jsx';
 import { ErrorState, friendlyError } from './errors.jsx';
-import { ArrowBendUpLeft, ArrowDown, CalendarBlank, ChatsCircle, Crosshair, Gif, Heart, MagnifyingGlass, MapPin, PaperPlaneRight, Plus, PushPin, UsersThree, X } from '@phosphor-icons/react';
+import { ArrowBendUpLeft, ArrowDown, CalendarBlank, ChatsCircle, Crosshair, Gif, Heart, MagnifyingGlass, MapPin, PaperPlaneRight, Plus, CheckCircle, PushPin, UsersThree, X } from '@phosphor-icons/react';
 import './more.css';
 import LocalityPicker from './LocalityPicker.jsx';
+import { ProfileLink } from './router.jsx';
 
 /* The feeds you already opened stay in memory while the app is open: Back from a profile or a post shows the feed (and your place in it)
    at once and refreshes it quietly, instead of an empty screen and a reload. Keyed by person + filter, so nobody sees someone else's feed. */
@@ -21,17 +25,17 @@ const feedCache = new Map();   // key -> { rows, more }
 addEventListener('fiiyou:postgone', (e) => { for (const v of feedCache.values()) v.rows = v.rows.filter((x) => x.id !== e.detail); });
 
 const useFeed = (args, notify, scope = '') => {
-  const key = `${scope}|${JSON.stringify(args)}`; const hit = feedCache.get(key);
+  const key = `${scope}|${JSON.stringify(args)}`; const hit = feedCache.get(key); const size = Math.min(50, args.size || 20);   // page size: 20 as always; Home asks for 40 so a custom algorithm has more posts to choose from
   const [rows, setRows] = useState(hit ? hit.rows : null); const [more, setMore] = useState(hit ? hit.more : false); const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
   const cache = useRef([]); const loading = useRef(false);
   const load = useCallback(async (append = false, cur = [], reset = false) => {
     if (!append) setErr(null); else { if (loading.current) return; loading.current = true; setBusy(true); }
     try {
-      const before = append && cur.length ? cur[cur.length - 1].created_at : null; const r = await posts.feed({ ...args, before, limit: 20 });
-      let next = append ? [...cur, ...r] : r; let mre = r.length === 20 && !args.upcoming;
+      const before = append && cur.length ? cur[cur.length - 1].created_at : null; const r = await posts.feed({ ...args, before, limit: size });
+      let next = append ? [...cur, ...r] : r; let mre = r.length === size && !args.upcoming;
       if (!append && !reset) {   // a quiet refresh keeps the older pages you already scrolled through, so the page does not shrink under you
         const prev = feedCache.get(key)?.rows || []; const last = r[r.length - 1];
-        if (last && r.length === 20 && prev.length > r.length) { next = [...r, ...prev.filter((x) => x.created_at < last.created_at)]; mre = feedCache.get(key)?.more ?? mre; }
+        if (last && r.length === size && prev.length > r.length) { next = [...r, ...prev.filter((x) => x.created_at < last.created_at)]; mre = feedCache.get(key)?.more ?? mre; }
       }
       feedCache.set(key, { rows: next, more: mre, at: Date.now() }); setRows(next); setMore(mre);
     } catch (e) { if (append) notify(friendlyError(e), 'err'); else if (!feedCache.get(key)) { setErr(e); setRows([]); } /* a failed quiet refresh keeps showing what is there */ }
@@ -90,10 +94,10 @@ function Snapshot({ go, unread }) {
     friends.incomingRequests().then((r) => setReq(r.length)).catch(() => {}); discover.discover({ mode: 'new', limit: 3 }).then(setFresh).catch(() => {}); }, []);
   const img = useImages([me?.avatar_path, ...fresh.map((p) => p.avatar_path)]);
   if (!me) return <aside className="snap panel"><div className="boot">…</div></aside>;
-  return (<aside className="snap panel"><button type="button" className="snaptop who" onClick={() => go('profile')} title="Open my profile"><Avatar src={img[me.avatar_path]} size={64} name={me.display_name || me.username} /><span><b>{me.display_name}</b><small>{me.headline || 'No mood set yet'}</small></span></button>
+  return (<aside className="snap panel"><ProfileLink username={me.username} className="snaptop who" title="Open my profile"><Avatar src={img[me.avatar_path]} size={64} name={me.display_name || me.username} /><span><b>{me.display_name}</b><small>{me.headline || 'No mood set yet'}</small></span></ProfileLink>
     <div className="stats3"><button onClick={() => go('messages')}><b>{unread}</b><small>messages</small></button><button onClick={() => go('people')}><b>{req}</b><small>requests</small></button><span><b>{views ?? '–'}</b><small>views</small></span></div>
-    <button className="primary wide" onClick={() => go('profile', null, null, true)}>Edit my profile</button>
-    {fresh.length > 0 && <><h4>Cool new people</h4><div className="newp">{fresh.map((p) => <button key={p.id} onClick={() => go('profile', p.username)}><Avatar src={img[p.avatar_path]} size={52} name={p.display_name || p.username} /><small>{p.display_name}</small></button>)}</div></>}
+    <button type="button" className="primary wide" onClick={() => go('profile', null, null, true)}>Edit my profile</button>
+    {fresh.length > 0 && <><h4>Cool new people</h4><div className="newp">{fresh.map((p) => <ProfileLink username={p.username} key={p.id}><Avatar src={img[p.avatar_path]} size={52} name={p.display_name || p.username} /><small>{p.display_name}</small></ProfileLink>)}</div></>}
   </aside>);
 }
 
@@ -101,12 +105,23 @@ export function HomeView({ me, go, notify, unread }) {
   const [tab, setTabRaw] = useState(() => { try { const t = sessionStorage.getItem('fiiyou:tab'); return ['nearby', 'friends', 'events'].includes(t) ? t : 'nearby'; } catch { return 'nearby'; } });
   const setTab = (t) => { setTabRaw(t); try { sessionStorage.setItem('fiiyou:tab', t); } catch {} }; const [loc, setLoc] = useState(''); const [locs, setLocs] = useState([]); const [places, setPlaces] = useState([]);
   useEffect(() => { discover.listLocalities().then(setLocs); social.listPlaces().then(setPlaces).catch(() => {}); }, []);
-  const f = useFeed(tab === 'events' ? { kind: 'event', upcoming: true, localityId: loc ? +loc : null } : { onlyFriends: tab === 'friends', localityId: loc ? +loc : null }, notify, me.id);
-  return (<div className="plain wide view"><div className="homegrid"><Snapshot go={go} unread={unread} />
+  const f = useFeed(tab === 'events' ? { kind: 'event', upcoming: true, localityId: loc ? +loc : null } : { onlyFriends: tab === 'friends', localityId: loc ? +loc : null, size: 40 }, notify, me.id);
+  // Feed Tuner: the person's own algorithm orders (and may filter) the two post feeds. Events stay soonest-first, that order is their meaning.
+  const tuner = useFeedAlgo(me.id); const ranking = tab !== 'events'; const [showAll, setShowAll] = useState(false);
+  useEffect(() => { if (ranking) publishSample(me.id, f.rows); }, [ranking, f.rows, me.id]);   // lets the tuner's live preview use the posts already loaded here
+  useEffect(() => { setShowAll(false); }, [tab]);
+  useSeenTracker(me.id, ranking, f.rows);   // remembers what scrolled past, for "Hide posts I have already seen"
+  const ranked = useRankedFeed(f.rows, tuner.algo, { meId: me.id, localityId: me.locality_id ?? null }, { enabled: ranking && !tuner.algo.chrono, applyMutes: !showAll });
+  const shown = ranked.rows ? { ...f, rows: ranked.rows } : f;   // the raw rows stay newest-first inside useFeed (paging needs that); only what is drawn is re-ordered
+  const allHidden = ranking && !!f.rows?.length && ranked.rows?.length === 0 && !f.more && !f.err;   // the person's muted words hide every post that exists here: never leave them with a dead end
+  const looking = ranking && ranked.hidden + ranked.seenHidden > 0 && !!f.rows?.length && ranked.rows?.length === 0;      // ...but while more pages may still load, say so instead of "no posts"
+  return (<div className="plain wide view"><PullToRefresh onRefresh={() => window.dispatchEvent(new Event('fiiyou:refresh'))} /><div className="homegrid"><Snapshot go={go} unread={unread} />
     <div className="homemain"><Composer me={me} places={places} onPosted={() => f.load(false)} notify={notify} />
       <div className="tabs"><div role="tablist" aria-label="Feed" className="tabsin"><button role="tab" aria-selected={tab === 'nearby'} className={tab === 'nearby' ? 'on' : ''} onClick={() => setTab('nearby')}>Around you</button><button role="tab" aria-selected={tab === 'friends'} className={tab === 'friends' ? 'on' : ''} onClick={() => setTab('friends')}>Friend updates</button><button role="tab" aria-selected={tab === 'events'} className={tab === 'events' ? 'on' : ''} onClick={() => setTab('events')}>Events</button></div>
         <LocalityPicker locs={locs} value={loc} onChange={setLoc} emptyLabel="All localities" ariaLabel="Place" pinnedIds={me?.locality_id ? [me.locality_id] : []} /></div>
-      <List f={f} me={me} go={go} notify={notify} Icon={tab === 'friends' ? UsersThree : tab === 'events' ? CalendarBlank : ChatsCircle} empty={tab === 'friends' ? 'Nothing from friends yet. Add a few people and their posts show up here.' : tab === 'events' ? 'No upcoming events. Post one and invite your neighbours.' : 'No posts yet. Be the first to say something.'} /></div></div></div>);
+      {allHidden ? <div className="empty emptyx ftempty"><CheckCircle size={40} weight="duotone" aria-hidden="true" /><p>You are all caught up. There is nothing new here right now.</p>
+        <div className="acts"><button type="button" className="ghost" onClick={() => setShowAll(true)}>Show earlier posts</button></div></div>
+      : <List f={shown} me={me} go={go} notify={notify} Icon={tab === 'friends' ? UsersThree : tab === 'events' ? CalendarBlank : ChatsCircle} empty={looking ? 'Looking for more posts…' : tab === 'friends' ? 'Nothing from friends yet. Add a few people and their posts show up here.' : tab === 'events' ? 'No upcoming events. Post one and invite your neighbours.' : 'No posts yet. Be the first to say something.'} />}</div></div></div>);
 }
 
 /* ---------------- Messages ---------------- */
@@ -217,7 +232,7 @@ export function MessagesView({ me, peer, go, notify, refreshUnread }) {
         <span className="ctext"><span className="cl1"><b>{c.display_name}</b><small>{ago(c.last_at)}</small></span>
           <span className="cl2"><small className="prev">{c.last_mine ? 'You: ' : ''}{previewText(c.last_body)}</small>{c.unread > 0 && <em className="dotb">{c.unread}</em>}</span></span></button>))}</aside>
     <section className="cthread">{cur && who ? (<>
-      <header><button className="ghost sm back" onClick={closeChat} aria-label="Back to all conversations">‹</button><button type="button" className="who" aria-label="Open profile" onClick={() => go('profile', who.username)}><Avatar src={img[who.avatar_path]} size={34} /></button><button className="link" onClick={() => go('profile', who.username)}><b>{who.display_name}</b><small>@{who.username}</small></button><button type="button" className="ghost sm findbtn" aria-label="Search in this chat" aria-expanded={findOpen} title="Search in this chat" onClick={() => setFindOpen(!findOpen)}><MagnifyingGlass size={18} weight="bold" aria-hidden="true" /></button></header>
+      <header><button className="ghost sm back" onClick={closeChat} aria-label="Back to all conversations">‹</button><ProfileLink username={who.username} className="who" aria-label="Open profile"><Avatar src={img[who.avatar_path]} size={34} /></ProfileLink><ProfileLink username={who.username} className="link"><b>{who.display_name}</b><small>@{who.username}</small></ProfileLink><button type="button" className="ghost sm findbtn" aria-label="Search in this chat" aria-expanded={findOpen} title="Search in this chat" onClick={() => setFindOpen(!findOpen)}><MagnifyingGlass size={18} weight="bold" aria-hidden="true" /></button></header>
       {findOpen && <ChatSearch peerId={cur} autoFocus onPick={pickFound} nameOf={() => who.display_name} />}
       {pins.filter((x) => x.message.body !== social.DELETED_BODY).length > 0 && <div className="pinbar" role="region" aria-label="Pinned messages"><PushPin size={14} weight="fill" aria-hidden="true" />
         <div>{pins.filter((x) => x.message.body !== social.DELETED_BODY).map((x) => <button key={x.message_id} type="button" onClick={() => jump(x.message_id)} title="Go to the message"><b>{x.message.sender_id === me.id ? 'You' : who.display_name}:</b> {previewText(x.message.body)}</button>)}</div></div>}
@@ -228,8 +243,8 @@ export function MessagesView({ me, peer, go, notify, refreshUnread }) {
         const del = m.body === social.DELETED_BODY; const isEd = editing === m.id;
         const sp = del ? null : decodeSharedPost(m.body);   // a shared post: drawn as a card instead of text
         const gf = del ? null : decodeGif(m.body);   // a GIF: drawn as an image instead of text
-        return (<Fragment key={m.id}>{newDay && <div className="dsep">{dayLabel(m.created_at)}</div>}<div className={`brow${mine ? ' mine' : ''}${first ? ' first' : ''}${tail ? ' tail' : ''}`} id={`m-${m.id}`}>{!mine && (tail ? <button type="button" className="who" aria-label="Open profile" onClick={() => go('profile', who.username)}><Avatar src={img[who.avatar_path]} size={26} /></button> : <span className="avsp" />)}{mine && !touch && <>{!del && !isEd && <MessageMenu m={m} me={me.id} notify={notify} canEdit={!sp && !gf} onEdit={() => setEditing(m.id)} onDeleted={replaceMsg} />}{!del && replyBtn(m)}</>}
-          <div className="bcol">{q && <button type="button" className="rq" onClick={() => jump(q.id)} title="Go to the original message"><span className="rqlab"><ArrowBendUpLeft size={12} weight="bold" aria-hidden="true" />{replyLabel(m, q)}</span><span className="rqtxt">{previewText(q.body)}</span></button>}<div className={`bub${mine ? ' mine' : ''}${sp ? ' hasshare' : ''}${gf ? ' gif' : ''}${del ? ' msgdeleted' : ''}${isEd ? ' editing' : ''}${touch && !del && !isEd ? ' tappable' : ''}`} {...(touch && !del && !isEd ? { onClick: (e) => bubTap(m, e), onContextMenu: (e) => { e.preventDefault(); clearTimeout(tapRef.current.timer); setSheet(m); } } : !touch && !del && !isEd ? { onDoubleClick: (e) => { if (e.target.closest('a, button, input, textarea')) return; window.getSelection()?.removeAllRanges(); toggleLike(m); } } : {})}>{isEd ? <MessageEditor m={m} notify={notify} onCancel={() => setEditing(null)} onSaved={(nm) => { replaceMsg(nm); setEditing(null); }} /> : del ? <p>This message was deleted</p> : sp ? <><SharedPostCard data={sp.data} go={go} />{sp.note && <p>{sp.note}</p>}</> : gf ? <><img className="gifimg" src={gf.gif.url} width={gf.gif.width} height={gf.gif.height} alt="GIF" loading="lazy" decoding="async" referrerPolicy="no-referrer" />{gf.note && <p>{gf.note}</p>}</> : <p>{m.body}</p>}{!isEd && <small>{new Date(m.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}{m.edited_at && !del && <span className="msgedited"> · edited</span>}</small>}{!del && (m.likers || []).length > 0 && <button type="button" className={`mheart${popId === m.id ? ' pop' : ''}`} aria-label={heartLabel(m)} aria-pressed={hasLiked(m)} onClick={() => toggleLike(m)}><Heart size={13} weight="fill" aria-hidden="true" />{m.likers.length > 1 && <span>{m.likers.length}</span>}</button>}</div>{mine && m.id === lastMineId && m.read_at && <small className="seen">Seen {new Date(m.read_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</small>}</div>{!mine && !del && !touch && replyBtn(m)}</div></Fragment>); }) : <p className="empty">Say hi.</p>) : <div className="boot">…</div>}{newBelow && <button type="button" className="newbelow" onClick={() => { toEnd(true); setNewBelow(false); }}><ArrowDown size={14} weight="bold" aria-hidden="true" />New messages</button>}<div ref={end} /></div>
+        return (<Fragment key={m.id}>{newDay && <div className="dsep">{dayLabel(m.created_at)}</div>}<div className={`brow${mine ? ' mine' : ''}${first ? ' first' : ''}${tail ? ' tail' : ''}`} id={`m-${m.id}`}>{!mine && (tail ? <ProfileLink username={who.username} className="who" aria-label="Open profile"><Avatar src={img[who.avatar_path]} size={26} /></ProfileLink> : <span className="avsp" />)}{mine && !touch && <>{!del && !isEd && <MessageMenu m={m} me={me.id} notify={notify} canEdit={!sp && !gf} onEdit={() => setEditing(m.id)} onDeleted={replaceMsg} />}{!del && replyBtn(m)}</>}
+          <div className="bcol">{q && <button type="button" className="rq" onClick={() => jump(q.id)} title="Go to the original message"><span className="rqlab"><ArrowBendUpLeft size={12} weight="bold" aria-hidden="true" />{replyLabel(m, q)}</span><span className="rqtxt">{previewText(q.body)}</span></button>}<div className={`bub${mine ? ' mine' : ''}${sp ? ' hasshare' : ''}${gf ? ' gif' : ''}${del ? ' msgdeleted' : ''}${isEd ? ' editing' : ''}${touch && !del && !isEd ? ' tappable' : ''}`} {...(touch && !del && !isEd ? { onClick: (e) => bubTap(m, e), onContextMenu: (e) => { e.preventDefault(); clearTimeout(tapRef.current.timer); setSheet(m); } } : !touch && !del && !isEd ? { onDoubleClick: (e) => { if (e.target.closest('a, button, input, textarea')) return; window.getSelection()?.removeAllRanges(); toggleLike(m); } } : {})}>{isEd ? <MessageEditor m={m} notify={notify} onCancel={() => setEditing(null)} onSaved={(nm) => { replaceMsg(nm); setEditing(null); }} /> : del ? <p>This message was deleted</p> : sp ? <><SharedPostCard data={sp.data} go={go} />{sp.note && <p>{sp.note}</p>}</> : gf ? <><img className="gifimg" src={gf.gif.url} width={gf.gif.width} height={gf.gif.height} alt="GIF" loading="lazy" decoding="async" referrerPolicy="no-referrer" />{gf.note && <p>{gf.note}</p>}</> : <p><Rich plain text={m.body} onUser={(u) => go('profile', u)} /></p>}{!isEd && <small>{new Date(m.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}{m.edited_at && !del && <span className="msgedited"> · edited</span>}</small>}{!del && (m.likers || []).length > 0 && <button type="button" className={`mheart${popId === m.id ? ' pop' : ''}`} aria-label={heartLabel(m)} aria-pressed={hasLiked(m)} onClick={() => toggleLike(m)}><Heart size={13} weight="fill" aria-hidden="true" />{m.likers.length > 1 && <span>{m.likers.length}</span>}</button>}</div>{mine && m.id === lastMineId && m.read_at && <small className="seen">Seen {new Date(m.read_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</small>}</div>{!mine && !del && !touch && replyBtn(m)}</div></Fragment>); }) : <p className="empty">Say hi.</p>) : <div className="boot">…</div>}{newBelow && <button type="button" className="newbelow" onClick={() => { toEnd(true); setNewBelow(false); }}><ArrowDown size={14} weight="bold" aria-hidden="true" />New messages</button>}<div ref={end} /></div>
       {peerTyping && <div className="typing" role="status" aria-live="polite"><span className="tdots" aria-hidden="true"><i /><i /><i /></span>{who.display_name} is typing…</div>}
       {replyTo && <div className="replybar"><ArrowBendUpLeft className="ric" size={18} weight="bold" aria-hidden="true" /><div><b>Replying to {nameOf(replyTo)}</b><span>{previewText(replyTo.body)}</span></div><button type="button" aria-label="Cancel reply" title="Cancel reply" onClick={() => setReplyTo(null)}><X size={16} weight="bold" aria-hidden="true" /></button></div>}
       <RestrictionBanner scopes={['messages']} />
@@ -251,7 +266,7 @@ export function PeopleView({ me, go, notify }) {
   const img = useImages([...people, ...fl, ...inc.map((r) => r.from)].map((p) => p.avatar_path));
   const lname = (id) => locs.find((l) => l.id === id)?.name;
   const act = (fn, msg) => fn().then(() => { notify(msg); loadF(); }).catch((e) => notify(e.message, 'err'));
-  const row = (p, extra, sub) => (<div className="row" key={p.id}><Avatar src={img[p.avatar_path]} size={44} /><button className="link" onClick={() => go('profile', p.username)}>{p.display_name}<small>{sub ?? `@${p.username}`}</small></button>{extra}</div>);
+  const row = (p, extra, sub) => (<div className="row" key={p.id}><Avatar src={img[p.avatar_path]} size={44} /><ProfileLink username={p.username} className="link">{p.display_name}<small>{sub ?? `@${p.username}`}</small></ProfileLink>{extra}</div>);
   return (<div className="plain view"><div className="tabs">
     {[['discover', 'Discover'], ['friends', `Friends`], ['requests', 'Requests']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l} {k === 'friends' && <span className="count">{fl.length}</span>}{k === 'requests' && inc.length > 0 && <span className="count hot">{inc.length}</span>}</button>)}</div>
     {tab === 'discover' && <><div className="inline"><input placeholder="Search name or @username" value={q} onChange={(e) => setQ(e.target.value)} />

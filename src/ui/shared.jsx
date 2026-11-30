@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { media } from '../index.js';
 import { PageLoading } from './states.jsx';
+import { Link, ProfileLink, internalLink } from './router.jsx';
+import { splitTrailing } from '../lib/links.js';
 
 const RETRY = [800, 2500];   // a link that could not be made is tried again after these many ms before the image is called missing
 /** paths -> { path: url | null }. undefined = still loading (or being retried), null = could not be made after the retries (file gone or no access). */
@@ -40,17 +42,20 @@ export const ago = (iso) => { const s = (Date.now() - new Date(iso)) / 1000;
  *  plain: skip the bold/italic/link markup and show it as typed (@user and #tag still work). Post bodies use plain; profiles keep the markup. */
 const MENTION = String.raw`(?<![\w@])@([A-Za-z0-9_]{2,30})\b`;
 const HASHTAG = String.raw`(?<![\p{L}\p{N}_#&/])#([\p{L}\p{N}_]{2,32})`;
-const MARKUP_RE = new RegExp(String.raw`\*\*([^*]{1,300})\*\*|\*([^*]{1,300})\*|\[([^\]]{1,80})\]\((https?:\/\/[^\s)]{1,300})\)|${MENTION}|${HASHTAG}`, 'gu');   // groups: 1 bold, 2 italic, 3-4 link, 5 user, 6 tag
-const PLAIN_RE = new RegExp(`${MENTION}|${HASHTAG}`, 'gu');                                                                                          // groups: 1 user, 2 tag
+const BARE_URL = String.raw`(https?:\/\/[^\s<>"]{4,300})`;   // a pasted address: only pages of this platform become links (see internalLink); every other address stays text exactly as typed
+const MARKUP_RE = new RegExp(String.raw`\*\*([^*]{1,300})\*\*|\*([^*]{1,300})\*|\[([^\]]{1,80})\]\((https?:\/\/[^\s)]{1,300})\)|${BARE_URL}|${MENTION}|${HASHTAG}`, 'gu');   // groups: 1 bold, 2 italic, 3-4 link, 5 address, 6 user, 7 tag
+const PLAIN_RE = new RegExp(`${BARE_URL}|${MENTION}|${HASHTAG}`, 'gu');   // groups: 1 address, 2 user, 3 tag
 export function Rich({ text = '', onUser, onTag, plain = false }) {
-  const out = []; const re = plain ? PLAIN_RE : MARKUP_RE; const iu = plain ? 1 : 5, it = plain ? 2 : 6; let last = 0, m, k = 0;
+  const out = []; const re = plain ? PLAIN_RE : MARKUP_RE; const ia = plain ? 1 : 5, iu = plain ? 2 : 6, it = plain ? 3 : 7; let last = 0, m, k = 0;
   re.lastIndex = 0;
   while ((m = re.exec(text))) {
+    const hit = m;   // the click handlers below run long after this loop is over, when `m` is null: they must read their own copy
     if (m.index > last) out.push(text.slice(last, m.index)); k++;
     if (!plain && m[1]) out.push(<b key={k}>{m[1]}</b>); else if (!plain && m[2]) out.push(<em key={k} className="it">{m[2]}</em>);
-    else if (m[iu]) out.push(onUser ? <button key={k} type="button" className="ulink mention" onClick={() => onUser(m[iu])}>@{m[iu]}</button> : <span key={k} className="mention">@{m[iu]}</span>);
-    else if (m[it]) out.push(/^[\d_]+$/.test(m[it]) ? m[0] : onTag ? <button key={k} type="button" className="tag" onClick={() => onTag(m[it].toLowerCase())}>#{m[it]}</button> : `#${m[it]}`);   // all-digit "#1" stays plain text
-    else out.push(<a key={k} href={m[4]} target="_blank" rel="noopener noreferrer nofollow ugc">{m[3]}</a>);
+    else if (m[ia]) { const [url, tail] = splitTrailing(m[ia]); const t = internalLink(url); out.push(t ? <Link key={k} to={t.path} className="ulink ilink" title={t.label}>{t.label}</Link> : url); if (tail) out.push(tail); }
+    else if (hit[iu]) { const user = hit[iu]; out.push(onUser ? <ProfileLink key={k} username={user} className="ulink mention" onClick={(e) => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); onUser(user); } }}>@{user}</ProfileLink> : <span key={k} className="mention">@{user}</span>); }
+    else if (hit[it]) { const tag = hit[it]; out.push(/^[\d_]+$/.test(tag) ? hit[0] : onTag ? <button key={k} type="button" className="tag" onClick={() => onTag(tag.toLowerCase())}>#{tag}</button> : `#${tag}`); }   // all-digit "#1" stays plain text
+    else { const t = internalLink(m[4]); out.push(t ? <Link key={k} to={t.path} className="ulink ilink">{m[3]}</Link> : <a key={k} href={m[4]} target="_blank" rel="noopener noreferrer nofollow ugc">{m[3]}</a>); }
     last = re.lastIndex;
   }
   if (last < text.length) out.push(text.slice(last));

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Article, LockKey, Trash, DeviceMobile, DownloadSimple } from '@phosphor-icons/react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { Article, LockKey, SlidersHorizontal, Trash, DeviceMobile, DownloadSimple } from '@phosphor-icons/react';
 import { auth, safety } from '../index.js';
 import { useImages, Avatar } from './shared.jsx';
 import { ask, tell } from './dialog.jsx';
@@ -8,6 +8,8 @@ import PushToggle from './PushToggle.jsx';
 import { useInstallState, promptInstall, installGuideText } from './install.js';
 import { ChangePasswordModal } from './PasswordMeter.jsx';
 import { RowsSkeleton } from './states.jsx';
+import { useFeedAlgo } from './FeedTuner.jsx';
+const FeedTunerBuilder = lazy(() => import('./FeedTunerBuilder.jsx'));   // the tuner is only downloaded when this tab is opened
 
 /** People you blocked. Unblocking does not bring a friendship back (blocking removed it). */
 function Blocked({ notify, go }) {
@@ -48,21 +50,25 @@ function InstallRow({ notify }) {
     {st !== 'installed' && <button type="button" className="primary sm" aria-busy={busy || undefined} onClick={() => !busy && install()}><DownloadSimple size={16} weight="bold" aria-hidden="true" />Install</button>}</div>);
 }
 
-/** /settings: this device and this account, split into the same pill tabs the rest of the app uses. */
-export default function SettingsView({ notify, go }) {
-  const [tab, setTab] = useState('account'); const [pw, setPw] = useState(false);
+/** /settings: this device and this account, split into the same pill tabs the rest of the app uses. /settings/tuner opens on the Feed Tuner tab (routeTab). */
+export default function SettingsView({ me, notify, go, tab: routeTab }) {
+  const [tab, setTab] = useState(routeTab || 'account'); const [pw, setPw] = useState(false); const tuner = useFeedAlgo(me?.id);
+  useEffect(() => { setTab((t) => routeTab || (t === 'tuner' ? 'account' : t)); }, [routeTab]);   // Back / Forward and links follow the address
+  const open = (k) => { setTab(k); if (k === 'tuner') go('tuner'); else if (routeTab === 'tuner') go('settings'); };   // the Feed Tuner tab has its own address, so it can be linked to and survives a refresh
   const del = async () => {
     if (!(await ask({ title: 'Delete your account?', message: 'Your account and everything in it will be deleted. This cannot be undone.', confirmLabel: 'Delete account', danger: true }))) return;
     try { await auth.deleteAccount(); } catch (e) { notify(friendlyError(e, 'Could not delete the account. Nothing was lost, try again.'), 'err'); }
   };
   return (<div className="plain view settings"><h2>Settings</h2>
     <div className="tabs" role="tablist" aria-label="Settings">
-      {[['account', 'Account'], ['notifications', 'Notifications'], ['blocked', 'Blocked']].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+      {[['account', 'Account'], ['tuner', 'Feed Tuner'], ['notifications', 'Notifications'], ['blocked', 'Blocked']].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => open(k)}>{l}</button>)}</div>
     {tab === 'account' && <>
+      <div className="panel sgroup"><div className="srow"><span className="sico"><SlidersHorizontal size={20} weight="bold" aria-hidden="true" /></span><div><b>Feed Tuner</b><small>{tuner.algo.chrono ? 'Your feed is newest first, with no algorithm. Turn the tuner back on any time.' : tuner.hasChosen ? `Your feed follows ${tuner.name}. Change what rises to the top, add topics, mute words.` : 'Tune your feed: choose what matters to you and sort your posts your way.'}</small></div><button type="button" className={tuner.hasChosen ? 'ghost sm' : 'primary sm'} onClick={() => open('tuner')}>{tuner.hasChosen ? 'Edit' : 'Set up'}</button></div></div>
       <div className="panel sgroup"><div className="srow"><span className="sico"><Article size={20} weight="bold" aria-hidden="true" /></span><div><b>Your posts</b><small>Find, open or delete everything you have posted, and see what is scheduled.</small></div><button type="button" className="ghost sm" onClick={() => go('content')}>Open</button></div></div>
       <div className="panel sgroup"><InstallRow notify={notify} /></div>
       <div className="panel sgroup"><div className="srow"><span className="sico"><LockKey size={20} weight="bold" aria-hidden="true" /></span><div><b>Password</b><small>Choose a new password for signing in.</small></div><button type="button" className="ghost sm" onClick={() => setPw(true)}>Change</button></div></div>
       <div className="panel sgroup sdanger"><div className="srow"><span className="sico"><Trash size={20} weight="bold" aria-hidden="true" /></span><div><b>Delete account</b><small>Removes your profile, posts, photos and messages for good.</small></div><button type="button" className="ghost sm danger" onClick={del}>Delete</button></div></div></>}
+    {tab === 'tuner' && <Suspense fallback={<RowsSkeleton n={3} label="Loading Feed Tuner" />}><FeedTunerBuilder me={me} notify={notify} go={go} /></Suspense>}
     {tab === 'notifications' && <div className="panel sgroup"><PushToggle notify={notify} /></div>}
     {tab === 'blocked' && <Blocked notify={notify} go={go} />}
     {pw && <ChangePasswordModal onClose={() => setPw(false)} notify={notify} />}
