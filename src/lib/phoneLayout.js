@@ -1,7 +1,8 @@
 // Phone-only profile data: normalisers that mirror the database validators in 0054
-// (is_valid_phone_layout / is_valid_phone_theme). Like cardGeometry, values are pulled
-// back inside the allowed range rather than rejected, so a stray value never fails the
-// whole save. Keep the ranges in sync with supabase/migrations/0054_phone_profile.sql.
+// (is_valid_phone_layout / is_valid_phone_theme) and 0063 (sticker x). Like cardGeometry,
+// values are pulled back inside the allowed range rather than rejected, so a stray value
+// never fails the whole save. Keep the ranges in sync with supabase/migrations/0054_phone_profile.sql
+// and 0063_phone_sticker_x.sql.
 
 const FLOW_ORDER = [0, 79];
 const SIZE = [40, 2000];
@@ -21,7 +22,8 @@ const clamp = (v, [lo, hi], dp = 0) => {
 };
 
 /** Normalise a per-card phone layout into the exact shape the DB accepts. {} = fall back to desktop.
- *  Flow cards: { order, visible, w, h }. Stickers: { pin:{card,v}, y, scale, visible }. */
+ *  Flow cards: { order, visible, w, h }. Stickers: { pin:{card,v}, x, y, scale, visible }.
+ *  x and y are the same unit and the same range (0063 added x to the validator). */
 export function cleanPhoneLayout(card, raw) {
   if (!card || !raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const out = {};
@@ -33,6 +35,7 @@ export function cleanPhoneLayout(card, raw) {
       const v = p.v === 'b' ? 'b' : p.v === 't' ? 't' : undefined;
       if (c !== undefined && v) out.pin = { card: c, v };
     }
+    const x = clamp(raw.x, OFFSET); if (x !== null) out.x = x;
     const y = clamp(raw.y, OFFSET); if (y !== null) out.y = y;
     const s = clamp(raw.scale, SCALE, 2); if (s !== null) out.scale = s;
   } else {

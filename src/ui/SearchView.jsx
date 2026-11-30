@@ -15,13 +15,13 @@ export default function SearchView({ me, go, notify, onInvite, initialQuery = ''
   const [q, setQ] = useState(initialQuery); const [tag, setTag] = useState(initialTag);   // tag = a hashtag page; q = a text search
   const [tab, setTab] = useState('all'); const [loc, setLoc] = useState(''); const [locs, setLocs] = useState([]); const [mode, setMode] = useState('random');
   const [people, setPeople] = useState(null); const [tags, setTags] = useState(null); const [rows, setRows] = useState(null); const [cursor, setCursor] = useState(null); const [more, setMore] = useState(false);
-  const [err, setErr] = useState(null); const [trending, setTrending] = useState([]); const [busyMore, setBusyMore] = useState(false);
+  const [err, setErr] = useState(null); const [trending, setTrending] = useState(null); const [busyMore, setBusyMore] = useState(false);   // trending: null = still loading, so its row keeps its height
   const [disc, setDisc] = useState(null); const [derr, setDerr] = useState(null);   // people to discover (nothing typed)
   const [fl, setFl] = useState([]); const [inc, setInc] = useState([]); const [out, setOut] = useState([]);   // where you stand with each person
   const seq = useRef(0); const dseq = useRef(0); const term = q.trim(); const searching = !tag && term.length >= 2; const browsing = !tag && !searching;
 
   const loadF = useCallback(() => Promise.all([friends.listFriends().then(setFl), friends.incomingRequests().then(setInc), friends.outgoingRequests().then(setOut)]).catch(() => {}), []);
-  useEffect(() => { posts.trendingTags(7, 8).then(setTrending).catch(() => {}); discover.listLocalities().then(setLocs).catch(() => {}); loadF(); }, [loadF]);
+  useEffect(() => { posts.trendingTags(7, 8).then((t) => setTrending(t || [])).catch(() => setTrending([])); discover.listLocalities().then(setLocs).catch(() => {}); loadF(); }, [loadF]);
   // keep the address bar in step with what is shown (replace, so Back does not step through every keystroke)
   useEffect(() => { if (embedded) return; try { const base = import.meta.env.BASE_URL.replace(/\/$/, ''); history.replaceState(null, '', tag ? `${base}/tag/${encodeURIComponent(tag)}` : term ? `${base}/search?q=${encodeURIComponent(term)}` : `${base}/search`); } catch { /* ignore */ } }, [tag, term, embedded]);
 
@@ -73,7 +73,11 @@ export default function SearchView({ me, go, notify, onInvite, initialQuery = ''
   const loading = (searching || tag) && rows === null && !err;
   const none = !loading && !err && (searching || tag) && !(people?.length || tags?.length || rows?.length);
 
-  const chip = (t) => <button key={t.tag} type="button" onClick={() => openTag(t.tag)}>#{t.tag} <span className="count">{Number(t.uses)}</span></button>;
+  // A chip is a real button: the full tag is in its title (and in the label, with the count spoken), the visible text truncates with an ellipsis
+  // if the tag is long, and the count keeps its own fixed box at the end.
+  const chip = (t) => { const n = Number(t.uses); return <button key={t.tag} type="button" className="tagchip" title={`#${t.tag}`} aria-label={`#${t.tag}, ${n} ${n === 1 ? 'post' : 'posts'}`} onClick={() => openTag(t.tag)}>
+    <span className="tagtext">#{t.tag}</span><span className="count" aria-hidden="true">{n}</span></button>; };
+  const SKEL = [0, 1, 2, 3, 4];   // five chip-shaped placeholders: the same boxes as the real row, so it never shifts when the list arrives
   return (<div className={embedded ? 'sview' : 'plain view'}>
     <div className="inline" role="search">
       <input autoFocus={!embedded && !initialQuery && !initialTag} type="search" inputMode="search" enterKeyHint="search" value={tag ? `#${tag}` : q} maxLength={80} placeholder="Search people, posts and #hashtags"
@@ -83,7 +87,12 @@ export default function SearchView({ me, go, notify, onInvite, initialQuery = ''
     </div>
 
     {browsing && <>
-      {trending.length > 0 && <><p className="muted">Trending this week</p><div className="tabs">{trending.map(chip)}</div></>}
+      <p className="muted">Trending this week</p>
+      <div className="tagrow" aria-busy={trending === null || undefined}>
+        {trending === null ? <><span className="sronly">Loading trending hashtags</span>{SKEL.map((i) => <span key={i} className="tagchip tagskeleton" aria-hidden="true" />)}</>
+          : trending.length ? trending.map(chip)
+          : <p className="muted" role="status">No trending hashtags yet.</p>}
+      </div>
       <div className="tabs"><p className="muted" style={{ margin: 0, marginRight: 'auto' }}>Discover people</p>
         {[['random', 'Random'], ['new', 'Newest']].map(([k, l]) => <button key={k} type="button" className={mode === k ? 'on' : ''} aria-pressed={mode === k} onClick={() => setMode(k)}>{l}</button>)}</div>
       {derr ? <ErrorState error={derr} onRetry={loadDisc} title="Could not load people" />
@@ -93,7 +102,7 @@ export default function SearchView({ me, go, notify, onInvite, initialQuery = ''
       {q.trim().length === 1 && <p className="muted" role="status">Type at least 2 letters to search.</p>}
     </>}
 
-    {tag && <p className="muted">Public posts with #{tag}</p>}
+    {tag && <p className="muted tagcap">Public posts with #{tag}</p>}
 
     {searching && <div className="tabs" role="tablist" aria-label="Search results">
       {[['all', 'All'], ['people', 'People'], ['posts', 'Posts'], ['tags', 'Hashtags']].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>}
@@ -109,7 +118,7 @@ export default function SearchView({ me, go, notify, onInvite, initialQuery = ''
 
     {searching && !loading && !err && (tab === 'all' || tab === 'tags') && !!tags?.length && (<>
       {tab === 'all' && <p className="muted">Hashtags</p>}
-      <div className="tabs">{tags.map(chip)}</div></>)}
+      <div className="tagrow">{tags.map(chip)}</div></>)}
 
     {(tag || (searching && (tab === 'all' || tab === 'posts'))) && !loading && !err && !!rows?.length && (<>
       {!tag && tab === 'all' && <p className="muted">Posts</p>}

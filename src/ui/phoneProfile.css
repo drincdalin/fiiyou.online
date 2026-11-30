@@ -16,3 +16,97 @@
    arrow keys, to set its phone position. The grab cursor comes from .sticker.edit; this is its focus ring. */
 .sticker.edit:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
+/* Dragging on a phone: the horizontal axis belongs to the sticker, the vertical one to the page. A swipe
+   that starts on a sticker must still scroll the profile, so touch-action is pan-y here rather than the
+   none styles.css puts on every editable sticker (this file loads last, so it wins). Only the sticker
+   actually being dragged claims the pointer outright (`ph-drag`, added by App.jsx for the length of one
+   drag), and its raised z-index is set inline there so no saved z value is touched. */
+.page.phoneview .sticker.edit { touch-action: pan-y; }
+.page.phoneview .sticker.ph-drag { touch-action: none; }
+
+/* ======================================================================
+   PHONE HEADER (pinned) AND THE THREE LAYOUT PRESETS
+   Every rule below is gated on `.page.phoneview` (added by ProfileView from
+   usePhoneView()); `data-preset` on the same element picks the spacing.
+   Presets only change presentation and draw order — src/lib/phonePreset.js
+   holds the pure part and the choice itself.
+   ====================================================================== */
+
+/* The phone page is one plain column: the header, the buttons and the cards are blocks stacked in
+   order. Not a grid on purpose — a sticky element's containing block is its parent, and here that
+   must be the whole frame (see `.sidehead`), which a grid item's own grid area would not give. */
+.page.phoneview .frame { display: block; }
+.page.phoneview .divider { display: none; }
+
+/* `.side` stops drawing a box and only groups what is inside it, so the header and the buttons become
+   children of the frame itself. The anchors inside keep their data-cid, and `.avatar` is still the
+   width the sidebar stickers are measured against (anchorUnit). */
+.page.phoneview .side { display: contents; }
+/* The frame's grid gap used to separate the buttons from the cards; as blocks they need it as a margin. */
+.page.phoneview .acw { margin-bottom: calc(var(--step) * 1.5); }
+
+/* THE PINNED HEADER: avatar, name plate, headline, player and the layout picker.
+   `position: sticky` keeps the box in normal flow, so nothing can hide behind it — the element's own
+   height IS the spacer between the top of the page and the first card (a `fixed` header would need a
+   separate one). It pins to the viewport scrollport: the frame it sits in is the containing block and
+   is as tall as the whole profile, and no ancestor scrolls (`.page` uses `overflow-x: clip`, which
+   clips but is not a scroll container). The frame's backdrop-filter only captures `fixed`
+   descendants, never `sticky`.
+   Safe-area: the notch is padding on the pinned band, so the name is never under it. */
+.page.phoneview .sidehead {
+  position: sticky;
+  top: 0;
+  z-index: 30;                        /* above the cards (position: relative, z-index auto), below the fixed nav (40) */
+  display: grid;
+  grid-template-columns: minmax(64px, 96px) minmax(0, 1fr);
+  align-items: start;
+  gap: max(var(--step), 10px);
+  margin-bottom: max(var(--step), 10px);   /* what the sidebar's own gap used to add above the buttons */
+  padding: calc(var(--step) + env(safe-area-inset-top, 0px)) var(--step) var(--step);
+  background: var(--card-bg);
+  border: var(--bw) var(--bs) var(--border);
+  border-radius: var(--r2);
+  -webkit-backdrop-filter: blur(var(--blur));
+  backdrop-filter: blur(var(--blur));
+}
+/* The header is two columns wide (avatar | name plate) at every phone width, the same shape the
+   sidebar had, so a sticker pinned to the name box or the player keeps its place. */
+.page.phoneview .sidehead > * { min-width: 0; }
+.page.phoneview .sidehead > .avatar { grid-row: span 3; }
+.page.phoneview .sidehead > .nameplate,
+.page.phoneview .sidehead > .headline { grid-column: 2; }
+.page.phoneview .sidehead > .player { grid-column: 1 / -1; }
+@media (max-width: 380px) { .page.phoneview .sidehead { grid-template-columns: 84px minmax(0, 1fr); } }
+
+/* Layout picker: a real radiogroup (three 44px targets, arrow keys move choice and focus together). */
+.page.phoneview .ph-presets { grid-column: 1 / -1; display: grid; gap: var(--step); }
+.page.phoneview .ph-preset-group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--step); }
+.page.phoneview .ph-preset-group button {
+  min-height: 44px; padding: 0 var(--step); font: inherit; font-size: .8em; font-weight: 800; cursor: pointer;
+  color: var(--text); background: var(--card-bg); border: var(--bw) var(--bs) var(--border); border-radius: var(--r3);
+}
+.page.phoneview .ph-preset-group button.on { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.page.phoneview .ph-preset-group button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+/* ---------- presets: presentation only, never saved data ---------- */
+.page.phoneview .cards { gap: calc(var(--step) * 1.5); }
+.page.phoneview .cards > .cw > .card { padding: calc(var(--step) * 1.75); }
+
+/* Focused: the same single column, closer together, so more of the page fits on the screen. */
+.page.phoneview[data-preset="focused"] .cards { gap: var(--step); }
+.page.phoneview[data-preset="focused"] .cards > .cw > .card { padding: calc(var(--step) * 1.25); }
+
+/* Stacked: full width and more breathing room between cards. The saved phone width of a card is
+   overridden for this preset only (presentation, never data): switching back restores it. */
+.page.phoneview[data-preset="stacked"] .cards { gap: max(calc(var(--step) * 2.5), 18px); }
+.page.phoneview[data-preset="stacked"] .cards > .cw > .card { padding: calc(var(--step) * 2.25); }
+.page.phoneview[data-preset="stacked"] .cards > .cw { width: 100% !important; }
+
+/* Media: bigger photos and bigger faces. The order (gallery and top friends first) comes from
+   orderFlow() in src/lib/phonePreset.js, which reorders the drawn list, not the saved cards. */
+.page.phoneview[data-preset="media"] .gal { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--step); }
+.page.phoneview[data-preset="media"] .top { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* The phone container follows the visible screen (dvh), not the tallest possible one (vh): with
+   the address bar showing, 100vh is taller than what you can see and leaves a gap under the page. */
+.page.phoneview { min-height: calc(100vh - var(--nav-h)); min-height: calc(100dvh - var(--nav-h)); }

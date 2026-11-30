@@ -4,6 +4,8 @@
  *   - for each signal (fresh, friends, nearby, popular, ...) how much it matters: Off / A little / Medium / A lot / Top priority
  *   - topics and words they want MORE of, and words they want LESS of (hidden, or just moved lower)
  *   - "keep it varied": no long runs from the same person
+ *   - three small rules that always hold on top of the choices: your own posts never take more than one of every SELF_CAP_EVERY spots at the top,
+ *     a post by someone else in its first OTHERS_FRESH_H hours climbs a little, and a post past STALE_DAYS from a non-friend keeps only a share of its likes
  * rankPosts() turns that + the loaded feed rows into the order the feed shows. It never throws on odd rows, never invents posts, and with every
  * signal off it falls back to plain newest-first. */
 
@@ -12,7 +14,7 @@
 /** @typedef {{ fresh: Level, close: Level, near: Level, popular: Level, talk: Level, photos: Level, reads: Level, topics: Level }} Weights */
 /** @typedef {{ weights: Weights, boost: string[], mute: string[], muteMode: 'hide'|'lower', varied: boolean, hideSeen: boolean, chrono: boolean }} FeedAlgo (chrono = every algorithm off: newest first, nothing reordered, hidden or filtered; the rest is kept for when it is turned back on) */
 /** @typedef {{ id: string, name: string, tagline: string, weights: Weights, varied: boolean }} Preset */
-/** @typedef {{ meId?: string|null, localityId?: number|null, now?: number, seen?: Set<string>|null }} RankContext */
+/** @typedef {{ meId?: string|null, localityId?: number|null, now?: number, seen?: Set<string>|null, ownOnly?: boolean }} RankContext (ownOnly = they are looking at their own posts: the own-post cap does not apply) */
 
 /** What each level is called on screen, lowest to highest. */
 export const LEVELS = ['Off', 'Low', 'Medium', 'High', 'Max'];
@@ -97,6 +99,16 @@ export const sameAlgo = (a, b) => algoKey(a) === algoKey(b);
 /* ---------------- scoring ---------------- */
 
 const HALF_LIFE_H = 24;   // a post loses half its freshness every day
+/** In a mixed feed, the person's own posts take at most one of every SELF_CAP_EVERY spots at the top (see spreadAuthors). */
+export const SELF_CAP_EVERY = 4;
+/** A post by someone else younger than this many hours gets the fresh-from-others bonus, which fades to nothing at the line. */
+export const OTHERS_FRESH_H = 6;
+/** How much that bonus is worth at its fullest, as a share of what one Fresh level counts: enough to climb over a slightly older post, never enough to take over. */
+const OTHERS_FRESH_SHARE = 0.5;
+/** Past this many days, a post by someone who is not a friend keeps only a share of its Popular and Lively pull (see staleKeep). */
+export const STALE_DAYS = 7;
+/** What is left of that pull in the first week past the line; it halves again every further week, so an old post's likes stop carrying it. */
+const STALE_KEEP = 0.25;
 const cap = (n, top) => Math.min(1, Math.log1p(Math.max(0, n)) / Math.log1p(top));
 const num = (x) => { const n = Number(x); return Number.isFinite(n) ? n : 0; };   // counts arrive as bigint-strings from the database; anything odd counts as 0
 
@@ -133,18 +145,35 @@ export function friendActivity(rows, ctx = {}) {
   return out;
 }
 
+/** 1 while a post is younger than STALE_DAYS, then STALE_KEEP halved for every further week: old likes stop being a reason to win a top spot. */
+const staleKeep = (ageH) => (ageH <= STALE_DAYS * 24 ? 1 : STALE_KEEP * 0.5 ** Math.floor((ageH / 24 - STALE_DAYS) / STALE_DAYS));
+/** Is this post somebody else's? Their own posts are scored by the old rules (they are never capped, damped or boosted against themselves). */
+const isMine = (p, ctx) => !!(ctx.meId && p?.author_id === ctx.meId);
+
+/**
+ * 0..1: how much of the fresh-from-others bonus a post earns. Full for a post that has just gone up, nothing at OTHERS_FRESH_H or later,
+ * nothing for the person's own posts. Unknown dates earn nothing.
+ */
+export function freshFromOthers(p, ctx = {}) {
+  const now = ctx.now ?? Date.now(); const t = Date.parse(p?.created_at);
+  if (!Number.isFinite(t) || isMine(p, ctx)) return 0;
+  const ageH = Math.max(0, (now - t) / 36e5);
+  return ageH >= OTHERS_FRESH_H ? 0 : 1 - ageH / OTHERS_FRESH_H;
+}
+
 /** 0..1 for every signal. A missing field simply gives 0 for that signal (no boost, no penalty), so a post without metadata is never dropped or broken. */
 export function signalsOf(p, ctx = {}, boost = []) {
   const now = ctx.now ?? Date.now(); const t = Date.parse(p?.created_at);
   const ageH = Number.isFinite(t) ? Math.max(0, (now - t) / 36e5) : Infinity;
   const body = String(p?.body ?? '');
   const hasPhoto = !!p?.image_path || (Array.isArray(p?.extra_images) && p.extra_images.length > 0);
+  const stale = Number.isFinite(ageH) && !p?.author_is_friend && !isMine(p, ctx) ? staleKeep(ageH) : 1;   // a post with no date is not "old", just not fresh
   return {
     fresh: Number.isFinite(ageH) ? 0.5 ** (ageH / HALF_LIFE_H) : 0,
     close: p?.author_is_friend ? friendScore(ctx.friendActivity?.get(p.author_id)) : (ctx.meId && p?.author_id === ctx.meId ? 0.6 : 0),
     near: ctx.localityId != null && p?.locality_id != null && Number(p.locality_id) === Number(ctx.localityId) ? 1 : 0,
-    popular: cap(num(p?.like_count), 20),
-    talk: cap(num(p?.comment_count), 10),
+    popular: cap(num(p?.like_count), 20) * stale,
+    talk: cap(num(p?.comment_count), 10) * stale,
     photos: hasPhoto ? 1 : 0,
     reads: Math.min(1, Math.max(0, (body.length - 120) / 600)),
     topics: boost.length ? Math.min(1, countHits(haystack(p), boost) / 2) : 0,
@@ -155,7 +184,7 @@ export function signalsOf(p, ctx = {}, boost = []) {
 export function scorePost(p, algo, ctx = {}) {
   const a = sanitizeAlgo(algo); const s = signalsOf(p, ctx, a.boost);
   let total = 0; for (const id of SIGNAL_IDS) total += LEVEL_VALUE[a.weights[id]] * s[id];
-  return total;
+  return total + LEVEL_VALUE[a.weights.fresh] * OTHERS_FRESH_SHARE * freshFromOthers(p, ctx);   // a new post by someone else climbs a little, even when likes are what the feed mostly ranks on
 }
 
 const byNewest = (x, y) => String(y?.created_at ?? '').localeCompare(String(x?.created_at ?? ''));
@@ -168,13 +197,20 @@ export function isMuted(p, algo, ctx = {}) {
   return countHits(haystack(p), a.mute) > 0;
 }
 
-/** Spreads authors out: walks the ranked list and, when the next post is by someone who just had one of the last two spots, takes the best post by somebody else instead. Nothing is dropped. */
-function spreadAuthors(list) {
+/**
+ * Spreads authors out: walks the ranked list and, when the next post is by someone who just had one of the last two spots, takes the best post by somebody else instead.
+ * With a meId, it also keeps the person's own posts to at most one of every SELF_CAP_EVERY spots (the last three spots may not already hold one), so their own
+ * run of posts never takes over the top of a mixed feed. byAuthor false = only the own-post cap (the "keep it varied" switch is off). Nothing is dropped.
+ */
+function spreadAuthors(list, { meId = null, byAuthor = true } = {}) {
   const left = [...list]; const out = [];
+  const mine = (r) => meId != null && r?.author_id === meId;
+  const ownOk = () => SELF_CAP_EVERY < 2 || !out.slice(1 - SELF_CAP_EVERY).some(mine);   // may an own post go in the next spot?
   while (left.length) {
-    const recent = new Set(out.slice(-2).map((r) => r?.author_id));
-    let i = left.findIndex((r) => !recent.has(r?.author_id));
-    if (i < 0) i = 0;
+    const ok = ownOk(); const recent = new Set(out.slice(-2).map((r) => r?.author_id));
+    let i = left.findIndex((r) => (ok || !mine(r)) && (!byAuthor || !recent.has(r?.author_id)));
+    if (i < 0) i = left.findIndex((r) => ok || !mine(r));   // out of other people: the author rule gives way before the own-post cap
+    if (i < 0) i = 0;                                        // only own posts left: a cap never drops one
     out.push(left.splice(i, 1)[0]);
   }
   return out;
@@ -184,7 +220,7 @@ function spreadAuthors(list) {
  * Orders feed rows by a person's algorithm.
  * @param {any[]} rows feed rows as the database returns them (newest first)
  * @param {FeedAlgo|null|undefined} algo null / invalid = the default
- * @param {RankContext & { applyMutes?: boolean }} ctx applyMutes false = "show everything for now": muted and already-seen posts stay in (still ranked). ctx.seen = ids already seen (only used when the algorithm has hideSeen on); your own posts are never left out
+ * @param {RankContext & { applyMutes?: boolean }} ctx applyMutes false = "show everything for now": muted and already-seen posts stay in (still ranked). ctx.seen = ids already seen (only used when the algorithm has hideSeen on); your own posts are never left out. ctx.ownOnly = this is the person's own history, so the own-post cap does not apply
  * @returns {{ rows: any[], hidden: number, seenHidden: number }} rows in display order, how many posts the muted words removed, and how many were left out because they were already seen
  */
 export function rankPosts(rows, algo, ctx = {}) {
@@ -200,14 +236,15 @@ export function rankPosts(rows, algo, ctx = {}) {
     kept.push(p);
   }
   const live = SIGNAL_IDS.some((id) => a.weights[id] > 0 && (id !== 'topics' || a.boost.length));
-  if (!live && !lowered.size) return { rows: a.varied ? spreadAuthors(kept.sort(byNewest)) : kept.sort(byNewest), hidden, seenHidden };   // every signal off: plain newest-first
+  const meId = ctx.ownOnly === true ? null : (ctx.meId ?? null);   // their own history: the own-post cap has no place there (see spreadAuthors)
+  if (!live && !lowered.size) return { rows: a.varied ? spreadAuthors(kept.sort(byNewest), { meId }) : kept.sort(byNewest), hidden, seenHidden };   // every signal off: plain newest-first
   const sctx = { ...ctx, friendActivity: ctx.friendActivity ?? friendActivity(kept, ctx) };   // the Friends signal looks at each friend's top 8 loaded posts
   const scored = kept.map((p) => ({ p, s: live ? scorePost(p, a, sctx) : 0 }));
   scored.sort((x, y) => (lowered.has(x.p) !== lowered.has(y.p) ? (lowered.has(x.p) ? 1 : -1) : (y.s - x.s) || byNewest(x.p, y.p)));   // "show lower" always goes below the rest
   let out = scored.map((x) => x.p);
-  if (a.varied) {
+  if (a.varied || meId != null) {
     const top = out.filter((p) => !lowered.has(p)); const low = out.filter((p) => lowered.has(p));
-    out = [...spreadAuthors(top), ...low];
+    out = [...spreadAuthors(top, { meId, byAuthor: a.varied }), ...low];
   }
   return { rows: out, hidden, seenHidden };
 }

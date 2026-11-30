@@ -1,6 +1,6 @@
 import { FONT_STACKS, THEME_DEFAULTS } from './theme.js';
 import { onColor, VERIFIED_BLUE } from './appTheme.js';
-import { profileUrl } from './storyImage.js';
+import { profileUrl, shareFrame } from './storyImage.js';
 import { renderDesktop } from './desktopImage.js';
 import { createCss, createFx, createTextStyler } from './customCssRender.js';
 
@@ -43,9 +43,8 @@ const canvasStack = (key, customFamily) =>
 const W = 1080;
 const H = 1920;
 
-// Instagram / TikTok cover roughly the top and bottom 190px of a story.
-const SAFE_TOP = 190;
-const SAFE_BOT = 1730;
+// The canvas height and the safe band (a story keeps clear of Instagram / TikTok's own UI;
+// a feed image is 4:5 and edge to edge) come from shareFrame() in storyImage.js.
 
 const SIDE = 48;
 const FW = W - SIDE * 2;
@@ -344,8 +343,8 @@ function blurCover(image, radius) {
 /** Cheap blur that works everywhere: shrink, then scale back up smoothed. */
 function shrinkBlur(source, factor) {
   const canvas = mk(
-    Math.max(1, Math.round(W / factor)),
-    Math.max(1, Math.round(H / factor))
+    Math.max(1, Math.round(source.width / factor)),
+    Math.max(1, Math.round(source.height / factor))
   );
   const context = canvas.getContext('2d');
 
@@ -452,7 +451,7 @@ const compact = (value) => {
 
 /* ------------------------------------------------------------------ main */
 
-export async function renderPromo({ template = 'card', ...args }) {
+export async function renderPromo({ template = 'card', format = 'story', ...args }) {
   const {
     profile,
     theme,
@@ -499,6 +498,14 @@ export async function renderPromo({ template = 'card', ...args }) {
       fontFamily,
     });
   }
+
+  /* ---- canvas: a story is 9:16, a feed image is 4:5 (same layout, less height) ---- */
+
+  const frame = shareFrame(format);
+  const W = frame.w;
+  const H = frame.h;
+  const TOP = frame.top;
+  const BOT = frame.bottom;
 
   const t = { ...THEME_DEFAULTS, ...(theme || {}) };
 
@@ -1672,7 +1679,7 @@ export async function renderPromo({ template = 'card', ...args }) {
 
   /* ---- layout: build, scale up to fill the story, centre in the safe area ---- */
 
-  const maxContent = SAFE_BOT - SAFE_TOP - CTA_H - CTA_GAP - fpad * 2;
+  const maxContent = BOT - TOP - CTA_H - CTA_GAP - fpad * 2;
   const builders = { card: buildCard, top8: buildTop8, vibe: buildVibe, wall: buildWall };
 
   // A short layout (one message, a few friends) is built on a narrower virtual width and drawn scaled up, so
@@ -1712,7 +1719,7 @@ export async function renderPromo({ template = 'card', ...args }) {
 
   const FWd = built.w ? Math.min(FW, built.w * k + fpad * 2) : FW;
   const FX = Math.round((W - FWd) / 2);
-  const FY = Math.round(SAFE_TOP + (SAFE_BOT - SAFE_TOP - groupH) / 2);
+  const FY = Math.round(TOP + (BOT - TOP - groupH) / 2);
 
   setText(null);
 
@@ -1760,16 +1767,18 @@ export async function renderPromo({ template = 'card', ...args }) {
 
     const cw = clamp(Math.max(w1, w2) + 100, 480, FW);
     const cx = Math.round((W - cw) / 2);
-    const cy = FY + frameH + CTA_GAP;
+    const innerW = cw - 60; // fitted to the pill itself: a long handle can never run past its edge
+    const cy = clamp(FY + frameH + CTA_GAP, TOP, BOT - CTA_H); // stays inside the safe band
     const cr = Math.min(CTA_H / 2, Math.max(r1, 12));
 
     panel(cx, cy, cw, CTA_H, cr, t.frame_color, Math.max(frameAlpha, 0.6));
     outline(cx, cy, cw, CTA_H, cr, rgba(t.accent_color, 0.4), Math.min(lw || 2, 2));
 
-    put(label, W / 2, cy + CTA_H * 0.37, f1, rgba(t.text_color, 0.9), 'center');
+    g.font = f1;
+    put(ellipsize(g, label, innerW), W / 2, cy + CTA_H * 0.37, f1, rgba(t.text_color, 0.9), 'center');
 
     g.font = f2;
-    put(ellipsize(g, url, FW - 140), W / 2, cy + CTA_H * 0.71, f2, rgba(t.text_color, 0.5), 'center');
+    put(ellipsize(g, url, innerW), W / 2, cy + CTA_H * 0.71, f2, rgba(t.text_color, 0.5), 'center');
   }
 
   return out;

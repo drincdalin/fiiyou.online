@@ -16,6 +16,8 @@ import { onColor, VERIFIED_BLUE } from './appTheme.js';
 
    Instagram / TikTok cover the top ~190px and the bottom ~190px of a story
    with their own UI, so everything important stays inside SAFE_TOP..SAFE_BOT.
+   A 4:5 feed image (1080x1350) is drawn with the same layout and the same
+   colours / fonts; a feed has no overlay, so its safe area is the whole card.
    ====================================================================== */
 
 /** Canvas cannot resolve CSS variables, so 'default' / 'custom' need a concrete stack here (same fonts as --ui-font in styles.css). */
@@ -25,9 +27,21 @@ const canvasStack = (key, customFamily) => (key === 'custom'
   : (FONT_STACKS[key] === 'var(--ui-font)' ? UI_STACK : FONT_STACKS[key]) || UI_STACK);
 
 const W = 1080, H = 1920;
+const FEED_H = 1350;                // 4:5 feed image
 const SAFE_TOP = 190, SAFE_BOT = 1730;
 const SIDE = 48;                    // gap between canvas edge and frame
 const FW = W - SIDE * 2;            // frame width
+
+/** The two share formats. A story is 9:16 and keeps clear of the app's own UI top and bottom; a feed image is 4:5 and shows edge to edge. */
+export const SHARE_FORMATS = [
+  { id: 'story', label: 'Story', ratio: '9:16', hint: 'Tall, for stories and reels.' },
+  { id: 'feed', label: 'Feed', ratio: '4:5', hint: 'Shorter, for the feed.' },
+];
+
+/** Canvas size and the vertical band everything has to stay inside, for a share format ('story' | 'feed'). */
+export const shareFrame = (format) => (format === 'feed'
+  ? { w: W, h: FEED_H, top: 0, bottom: FEED_H }
+  : { w: W, h: H, top: SAFE_TOP, bottom: SAFE_BOT });
 
 export const SHARE_ORIGIN = 'https://app.fiiyou.online';
 /** Short profile links: app.fiiyou.online/<username>. App.jsx parseHash() understands this path (the host must serve index.html for unknown paths). */
@@ -71,19 +85,21 @@ function drawContain(g, img, x, y, w, h) {
 
 /** Cheap blur that works everywhere (ctx.filter is not available on every Safari): shrink, then scale back up smoothed. */
 function blurred(src, factor) {
-  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(W / factor)); c.height = Math.max(1, Math.round(H / factor));
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(src.width / factor)); c.height = Math.max(1, Math.round(src.height / factor));
   const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, c.width, c.height);
   return c;
 }
 
-function ellipsize(g, s, maxW) {
+/** Shortens `s` with an ellipsis so it fits `maxW`. Exported so the text fitting can be tested without a DOM (pass a stub with measureText). */
+export function ellipsize(g, s, maxW) {
   s = String(s || ''); if (g.measureText(s).width <= maxW) return s;
   let l = s; while (l && g.measureText(`${l}…`).width > maxW) l = l.slice(0, -1);
   return `${l.trimEnd()}…`;
 }
 
-/** Word-wraps text (keeps line breaks, breaks very long words). g.font must already be set. Returns at most maxLines lines. */
-function wrap(g, text, maxW, maxLines) {
+/** Word-wraps text (keeps line breaks, breaks very long words). g.font must already be set. Returns at most maxLines lines. Exported for tests. */
+export function wrap(g, text, maxW, maxLines) {
+  if (!(maxLines > 0)) return [];
   const out = [];
   for (const para of String(text || '').replace(/\r/g, '').split('\n')) {
     if (!para.trim()) { if (out.length && out[out.length - 1] !== '') out.push(''); continue; }
@@ -128,10 +144,13 @@ function checkBadge(g, cx, cy, r) {
  *                  With it, cards are drawn in phone order (visible only) at their phone width and
  *                  minimum height, stickers use their phone pin / y / scale, and the phone background
  *                  and font size are used. Without it the desktop render is unchanged.
+ * @param format    'story' (1080x1920, 9:16) or 'feed' (1080x1350, 4:5). Same layout and content.
  */
 export async function renderStory({
-  profile, theme, avatarSrc, bgSrc, music = null, interests = [], cards = [], photos = [], topFriends = [], guestbook = [], stickers = [], slug = profile.username, fontFamily = null, phone = null,
+  profile, theme, avatarSrc, bgSrc, music = null, interests = [], cards = [], photos = [], topFriends = [], guestbook = [], stickers = [], slug = profile.username, fontFamily = null, phone = null, format = 'story',
 }) {
+  const frame = shareFrame(format);
+  const W = frame.w, H = frame.h, TOP = frame.top, BOT = frame.bottom;
   const t = { ...THEME_DEFAULTS, ...(theme || {}) };
   if (phone && phone.font_size) t.font_size = phone.font_size;   // phone_theme.font_size (13 to 18); every other theme key is shared
   const nameStack = canvasStack(t.name_font, fontFamily);
@@ -395,7 +414,7 @@ export async function renderStory({
 
   /* ------------------------------------------------------------ layout: measure, degrade until it fits, then draw */
   const CTA_H = 104, CTA_GAP = 32;
-  const maxFrame = SAFE_BOT - SAFE_TOP - CTA_H - CTA_GAP, maxContent = maxFrame - fpad * 2;
+  const maxFrame = BOT - TOP - CTA_H - CTA_GAP, maxContent = maxFrame - fpad * 2;
 
   const header = makeHeader();
   const flowCards = cards.length ? cards : (interests.length ? [{ id: 'interests', type: 'interests', title: 'Interests', content: { interests } }] : []);
@@ -438,7 +457,7 @@ export async function renderStory({
     const fw = FW * scale, fh = naturalFrameH * scale;
     const FXp = Math.round((W - fw) / 2);
     const groupH = fh + CTA_GAP + CTA_H;
-    const FYp = Math.round(SAFE_TOP + (SAFE_BOT - SAFE_TOP - groupH) / 2);
+    const FYp = Math.round(TOP + (BOT - TOP - groupH) / 2);
     g.save();
     g.translate(FXp, FYp); g.scale(scale, scale);
     frameShadow(0, 0, FW, naturalFrameH, r1);
@@ -459,7 +478,7 @@ export async function renderStory({
     ctaY = FYp + fh + CTA_GAP;
   } else {
     const frameH = Math.min(maxFrame, contentH() + fpad * 2), groupH = frameH + CTA_GAP + CTA_H;
-    const FX = SIDE, FY = Math.round(SAFE_TOP + (SAFE_BOT - SAFE_TOP - groupH) / 2);
+    const FX = SIDE, FY = Math.round(TOP + (BOT - TOP - groupH) / 2);
 
     frameShadow(FX, FY, FW, frameH, r1);
     panel(FX, FY, FW, frameH, r1, t.frame_color, frameAlpha); outline(FX, FY, FW, frameH, r1, t.border_color);
@@ -475,7 +494,7 @@ export async function renderStory({
       const sy = sp ? (s.v === 'b' ? sp.y + sp.h - s.y * ux - sh : sp.y + s.y * ux)               // pinned to an anchor that is on the story
         : (s.v === 'b' ? FY + frameH - fpad - s.y * ux - sh : colTop + s.y * ux);                   // anchor not on the story: fall back to the cards column
       const cx0 = sx + sw / 2, cy0 = sy + sh / 2;
-      if (cx0 < 0 || cx0 > W || cy0 < SAFE_TOP - 60 || cy0 > SAFE_BOT + 60) return;
+      if (cx0 < 0 || cx0 > W || cy0 < TOP - 60 || cy0 > BOT + 60) return;
       g.save(); g.translate(cx0, cy0); g.rotate(((s.rotation || 0) * Math.PI) / 180); drawContain(g, im, -sw / 2, -sh / 2, sw, sh); g.restore();
     });
     ctaY = FY + frameH + CTA_GAP;
@@ -485,11 +504,13 @@ export async function renderStory({
   { // Deliberately quiet: the profile is the star. A glass pill in the theme's own surface colours, with only a thin accent edge.
     const l1 = 'Find me on fiiyou', url = displayUrl(slug), F1 = `700 32px ${nameStack}`, F2 = `500 23px ${bodyStack}`;
     g.font = F1; const w1 = g.measureText(l1).width; g.font = F2; const w2 = Math.min(g.measureText(url).width, FW - 140);
-    const cw = clamp(Math.max(w1, w2) + 100, 480, FW), cx0 = Math.round((W - cw) / 2), cy0 = ctaY, cr = Math.min(CTA_H / 2, Math.max(r1, 12));
+    const cw = clamp(Math.max(w1, w2) + 100, 480, FW), cx0 = Math.round((W - cw) / 2), cr = Math.min(CTA_H / 2, Math.max(r1, 12));
+    const cy0 = clamp(ctaY, TOP, BOT - CTA_H);              // the pill never leaves the safe area, even if a very tall frame pushed it down
+    const innerW = cw - 60;                                  // both lines are fitted to the pill itself, so neither can run past its edge
     panel(cx0, cy0, cw, CTA_H, cr, t.frame_color, Math.max(frameAlpha, 0.6)); outline(cx0, cy0, cw, CTA_H, cr, rgba(t.accent_color, 0.4), Math.min(lw || 2, 2));
     g.textAlign = 'center'; g.textBaseline = 'middle';                    // both lines centred as a pair inside the pill
-    g.font = F1; g.fillStyle = rgba(t.text_color, 0.9); g.fillText(l1, W / 2, cy0 + CTA_H * 0.37);
-    g.font = F2; g.fillStyle = rgba(t.text_color, 0.5); g.fillText(ellipsize(g, url, FW - 140), W / 2, cy0 + CTA_H * 0.71); }
+    g.font = F1; g.fillStyle = rgba(t.text_color, 0.9); g.fillText(ellipsize(g, l1, innerW), W / 2, cy0 + CTA_H * 0.37);
+    g.font = F2; g.fillStyle = rgba(t.text_color, 0.5); g.fillText(ellipsize(g, url, innerW), W / 2, cy0 + CTA_H * 0.71); }
 
   return out;
 }

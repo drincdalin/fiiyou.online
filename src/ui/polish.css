@@ -240,3 +240,69 @@ span.av.av { display: inline-block; position: relative; flex: none; aspect-ratio
   .frame[data-layout=single] .player.ytp .ptitle { text-align: center; align-self: auto; }
   .frame[data-layout=single] .player.ytp .ctrl { justify-content: center; }
 }
+
+/* ======================================================================
+   EARLY-WEB FEEL: a crisp 2px edge, a solid block under every button that
+   drops when you press it, and one dotted rule on section headings.
+
+   This sheet loads BEFORE system.css, refine.css and fintech.css, and those
+   still set a 1px edge and no shadow on the same controls. So every rule
+   below names its selectors one step more precisely than theirs (an extra
+   :not() guard) rather than editing their files: the guard wins the cascade.
+   :not(.page *):not(.frame *) is the app's existing way of keeping a look off
+   a visitor's themed profile, which owns its own design (design.css,
+   refine.css, fintech.css all use it).
+
+   Colour: only --g3 (the theme's border), --g4 (the stronger border) and
+   --edge (the dark rim on a filled button). No new colour, no gradient, no
+   blur, no emoji. Text and background are untouched, so every contrast pair
+   tested in tests/client/contrast.test.mjs stays exactly as it was.
+   ====================================================================== */
+
+:root {
+  /* The lift: a 3px block of the theme's border tone, no blur. --g3 and not --shade, because a
+     shade-coloured block disappears on a black page (the Mono default) while the border tone reads
+     on every theme: light, dark and the loud presets alike. */
+  --lift-solid: 0 3px 0 var(--g3);
+  --lift-pressed: 0 1px 0 var(--g3);
+}
+
+/* ---------- buttons: 2px edge + a 3px hard lift, 1px while pressed ---------- */
+:is(.primary, .ghost):not(.page *):not(.frame *) {
+  border-width: 2px;
+  box-shadow: var(--lift-solid);
+}
+/* fintech clears the shadow on hover: a button must not lose its block while the pointer is on it */
+:is(.primary, .ghost):not(.page *):not(.frame *):hover:not(:disabled):not([aria-busy=true]) { box-shadow: var(--lift-solid); }
+:is(.primary, .ghost):not(.page *):not(.frame *):active:not(:disabled):not([aria-busy=true]) { box-shadow: var(--lift-pressed); }
+/* an off or busy button is flat: no block that suggests it can be pressed */
+:is(.primary, .ghost):not(.page *):not(.frame *):disabled,
+:is(.primary, .ghost):not(.page *):not(.frame *)[aria-busy=true] { box-shadow: none; }
+
+/* ---------- cards and panels: one crisp edge, no soft glow ---------- */
+:is(.panel, .post, .authcard, .clist, .cthread, .composer.panel, .snap.panel):not(.page *):not(.frame *) {
+  border-width: 2px;
+  border-style: solid;
+  border-color: var(--g3);
+}
+/* the soft ambient shadow under a card is what made it look generic: the edge does the work now.
+   Dialogs and modals keep theirs, because they sit over a scrim and need the height. */
+:is(.panel, .post, .authcard, .clist, .cthread, .composer.panel, .snap.panel):not(.modal *):not(.dlg *):not(.page *):not(.frame *) {
+  box-shadow: none;
+}
+/* a post answers the pointer with a stronger edge instead of a glow (fintech sets that glow with !important) */
+.post:not(.modal *):not(.page *):not(.frame *):hover { border-color: var(--g4); box-shadow: none !important; }
+
+/* ---------- section headings: one nostalgic divider, a 2px dotted rule ---------- */
+/* Messages list, and the small-caps section labels of the feed builder and tuner */
+.clist h2.clisth:not(.page *):not(.frame *),
+.shead:not(.page *):not(.frame *) {
+  border-bottom: 2px dotted var(--g4);
+  padding-bottom: 5px;
+}
+
+/* ---------- reduced motion: the press is a shadow change, but the existing transition on
+   box-shadow still has to stop for anyone who asked for less movement ---------- */
+@media (prefers-reduced-motion: reduce) {
+  :is(.primary, .ghost):not(.page *):not(.frame *) { transition: none; }
+}

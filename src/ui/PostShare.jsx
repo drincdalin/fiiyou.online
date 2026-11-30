@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { X, DownloadSimple, ShareNetwork, PaperPlaneRight, Check, ImageSquare, ChatCircle } from '@phosphor-icons/react';
+import { X, DownloadSimple, ShareNetwork, CopySimple, LinkSimple, PaperPlaneRight, Check, WarningCircle, ImageSquare, ChatCircle } from '@phosphor-icons/react';
 import { friends, social } from '../index.js';
 import { decodeGif } from '../lib/gifs.js';
 import { Avatar, useImages } from './shared.jsx';
 import './PostShare.css';
 import { friendlyError } from './errors.jsx';
 import { RowsSkeleton } from './states.jsx';
+import { profileUrl, SHARE_ORIGIN } from './storyImage.js';
 
 // ---------------------------------------------------------------------------------------------
 // The only two calls this file makes to your backend (adjust the names here if yours differ):
@@ -15,7 +16,11 @@ import { RowsSkeleton } from './states.jsx';
 const loadFriends = () => friends.listFriends();
 const sendChat = (peerId, text) => social.sendMessage(peerId, text);
 
-const W = 1080, H = 1920;   // Instagram / TikTok story size (9:16)
+const SIZES = { story: { w: 1080, h: 1920 }, feed: { w: 1080, h: 1350 } };   // 9:16 story, 4:5 feed
+const FORMATS = [
+  { id: 'story', label: 'Story', ratio: '9:16' },
+  { id: 'feed', label: 'Feed', ratio: '4:5' },
+];
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
@@ -31,33 +36,48 @@ function rrect(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
 
-/** Word-wraps text to a width; honours line breaks; truncates with an ellipsis after maxLines. */
+/** Shortens text with an ellipsis so it fits `maxW`; fillText's own maxWidth would squash the glyphs instead. */
+function ellipsize(ctx, text, maxW) {
+  let s = String(text || '');
+  if (ctx.measureText(s).width <= maxW) return s;
+  while (s && ctx.measureText(`${s}…`).width > maxW) s = s.slice(0, -1);
+  return `${s.trimEnd()}…`;
+}
+
+/** Word-wraps text to a width; keeps line breaks; hard-breaks very long words; truncates with an ellipsis after maxLines. */
 function wrap(ctx, text, width, maxLines) {
+  if (!(maxLines > 0)) return [];
   const out = [];
-  for (const para of String(text || '').split('\n')) {
+  for (const para of String(text || '').replace(/\r/g, '').split('\n')) {
+    if (!para.trim()) { if (out.length && out[out.length - 1] !== '') out.push(''); continue; }
     let line = '';
-    for (const word of para.split(/\s+/).filter(Boolean)) {
-      let w = word;
-      while (ctx.measureText(w).width > width) {            // a single very long word: hard-break it
-        let i = w.length; while (i > 1 && ctx.measureText(w.slice(0, i)).width > width) i--;
+    for (let word of para.split(/\s+/).filter(Boolean)) {
+      while (ctx.measureText(word).width > width && word.length > 1) {            // a single very long word: hard-break it
+        let i = word.length; while (i > 1 && ctx.measureText(word.slice(0, i)).width > width) i--;
         if (line) { out.push(line); line = ''; }
-        out.push(w.slice(0, i)); w = w.slice(i);
+        out.push(word.slice(0, i)); word = word.slice(i);
       }
-      const t = line ? `${line} ${w}` : w;
-      if (ctx.measureText(t).width <= width) line = t; else { out.push(line); line = w; }
+      const t = line ? `${line} ${word}` : word;
+      if (ctx.measureText(t).width <= width) line = t; else { if (line) out.push(line); line = word; }
     }
-    out.push(line);
+    if (line) out.push(line);
   }
+  while (out.length && out[out.length - 1] === '') out.pop();
   if (out.length > maxLines) {
-    const cut = out.slice(0, maxLines); let last = cut[maxLines - 1];
+    out.length = maxLines;
+    let last = out[maxLines - 1];
     while (last && ctx.measureText(`${last}…`).width > width) last = last.slice(0, -1);
-    cut[maxLines - 1] = `${last.trimEnd()}…`; return cut;
+    out[maxLines - 1] = `${last.trimEnd()}…`;
   }
   return out;
 }
 
-/** Draws the post as a 1080x1920 story and resolves to a PNG blob. Colours come from the person's app theme. */
-export async function renderPostImage(p, { avatarUrl, imageUrl }) {
+/**
+ * Draws the post as a 1080x1920 story or a 1080x1350 feed card and resolves to a PNG blob.
+ * Colours come from the person's app theme; the type uses the same weights as the page.
+ */
+export async function renderPostImage(p, { avatarUrl, imageUrl, format = 'story' } = {}) {
+  const { w: W, h: H } = SIZES[format] || SIZES.story;
   const [av, pic] = await Promise.all([bitmap(avatarUrl), bitmap(imageUrl)]);
   try { await document.fonts?.ready; } catch {}
   const bg = css('--t-bg') || '#000', card = css('--t-card') || '#111', border = css('--t-border') || '#2f2f2f';
@@ -68,57 +88,82 @@ export async function renderPostImage(p, { avatarUrl, imageUrl }) {
   const c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d');
   ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
-  const CX = 72, CW = W - 144, PAD = 48, IW = CW - PAD * 2, LH = 64;
+  /* ---- page grid and type scale (1080 wide; a feed card is the same width, just shorter) ---- */
+  const M = 72, CW = W - M * 2, PAD = 48, IW = CW - PAD * 2;
+  const NAME = 44, HANDLE = 31, TITLE = 56, BODY = 45, LH = 62, STATS = 32, META = 30;
+  const HEAD = 112, GAP = 40, FOOT = 68, BRAND = 124;         // BRAND = room for "fiiyou" above and the link below the card
+  const maxCard = Math.min(1500, H - M * 2 - BRAND);
   const isEvent = p.kind === 'event';
-  const meta = isEvent && p.event_at ? new Date(p.event_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) + (p.event_place ? ` · ${p.event_place}` : '') : '';
+  const meta = isEvent && p.event_at
+    ? new Date(p.event_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) + (p.event_place ? ` · ${p.event_place}` : '')
+    : '';
+  const when = p.created_at ? new Date(p.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
-  ctx.font = `800 54px ${font}`; const titleLines = p.title ? wrap(ctx, p.title, IW, 2) : [];
-  const imgH = pic ? Math.min(760, Math.round(IW * pic.height / pic.width)) : 0;
-  const head = 100, gap = 36, foot = 56, maxCard = 1500;
-  const fixed = PAD * 2 + head + gap + (meta ? 56 : 0) + titleLines.length * 70 + (pic ? gap + imgH : 0) + gap + foot;
-  ctx.font = `500 46px ${font}`;
-  const maxBody = Math.max(2, Math.floor((maxCard - fixed) / LH));
-  const body = wrap(ctx, p.body, IW, Math.min(maxBody, pic ? 7 : 16));
-  const cardH = fixed + body.length * LH;
+  ctx.font = `800 ${TITLE}px ${font}`;
+  const titleLines = p.title ? wrap(ctx, p.title, IW, 2) : [];
+  const titleH = titleLines.length * Math.round(TITLE * 1.2);
+
+  let mediaH = pic ? Math.min(640, Math.round(IW * pic.height / pic.width)) : 0;
+  const fixedHeight = (mh) => PAD * 2 + HEAD + GAP + (meta ? 56 : 0) + titleH + (mh ? GAP - 12 + mh : 0) + GAP + FOOT;
+  while (mediaH > 0 && fixedHeight(mediaH) + LH > maxCard) mediaH = Math.floor(mediaH * 0.8);   // a picture never pushes the text off the card
+  if (mediaH > 0 && fixedHeight(mediaH) + LH > maxCard) mediaH = 0;
+  const fixed = fixedHeight(mediaH);
+  const maxBody = Math.max(1, Math.min(pic ? 8 : 18, Math.floor((maxCard - fixed) / LH)));
+
+  ctx.font = `500 ${BODY}px ${font}`;
+  const body = wrap(ctx, p.body, IW, maxBody);
+  const cardH = Math.min(maxCard, fixed + body.length * LH);
   const CY = Math.round((H - cardH) / 2);
+  const X = M + PAD;
 
   // card
-  ctx.fillStyle = card; rrect(ctx, CX, CY, CW, cardH, 48); ctx.fill();
-  ctx.strokeStyle = border; ctx.lineWidth = 3; rrect(ctx, CX, CY, CW, cardH, 48); ctx.stroke();
+  ctx.fillStyle = card; rrect(ctx, M, CY, CW, cardH, 48); ctx.fill();
+  ctx.strokeStyle = border; ctx.lineWidth = 3; rrect(ctx, M, CY, CW, cardH, 48); ctx.stroke();
 
+  // header: avatar + name + handle and date
   let y = CY + PAD;
-  // header: avatar + names
-  ctx.save(); ctx.beginPath(); ctx.arc(CX + PAD + 40, y + 40, 40, 0, Math.PI * 2); ctx.clip();
-  if (av) { const s = Math.max(80 / av.width, 80 / av.height); ctx.drawImage(av, CX + PAD + 40 - (av.width * s) / 2, y + 40 - (av.height * s) / 2, av.width * s, av.height * s); }
-  else { ctx.fillStyle = border; ctx.fillRect(CX + PAD, y, 80, 80); }
+  const AV = 88, acx = X + AV / 2, acy = y + AV / 2;
+  ctx.save(); ctx.beginPath(); ctx.arc(acx, acy, AV / 2, 0, Math.PI * 2); ctx.clip();
+  if (av) { const s = Math.max(AV / av.width, AV / av.height); ctx.drawImage(av, acx - (av.width * s) / 2, acy - (av.height * s) / 2, av.width * s, av.height * s); }
+  else { ctx.fillStyle = border; ctx.fillRect(X, y, AV, AV); }
   ctx.restore();
-  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
-  ctx.fillStyle = ink; ctx.font = `800 42px ${font}`; ctx.fillText(p.author_display_name || p.author_username, CX + PAD + 104, y + 38, IW - 110);
-  ctx.fillStyle = muted; ctx.font = `500 32px ${font}`; ctx.fillText(`@${p.author_username}`, CX + PAD + 104, y + 78, IW - 110);
-  y += head + gap;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  const TX = X + AV + 20, TW = M + CW - PAD - TX;
+  ctx.fillStyle = ink; ctx.font = `800 ${NAME}px ${font}`;
+  ctx.fillText(ellipsize(ctx, p.author_display_name || p.author_username || 'Someone', TW), TX, y + 40);
+  ctx.fillStyle = muted; ctx.font = `500 ${HANDLE}px ${font}`;
+  const handle = `@${p.author_username}${when ? ` · ${when}` : ''}`;
+  ctx.fillText(ellipsize(ctx, handle, TW), TX, y + 82);
+  y += HEAD + GAP;
 
   if (meta) {   // event chip
-    ctx.font = `700 32px ${font}`; const tw = Math.min(ctx.measureText(meta).width, IW - 40);
-    ctx.fillStyle = accent; rrect(ctx, CX + PAD, y - 6, tw + 40, 52, 26); ctx.fill();
-    ctx.fillStyle = onAccent; ctx.fillText(meta, CX + PAD + 20, y + 30, IW - 40); y += 56;
+    ctx.font = `700 ${META}px ${font}`;
+    const label = ellipsize(ctx, meta, IW - 40), tw = ctx.measureText(label).width;
+    ctx.fillStyle = accent; rrect(ctx, X, y - 6, tw + 40, 52, 26); ctx.fill();
+    ctx.fillStyle = onAccent; ctx.fillText(label, X + 20, y + 30); y += 56;
   }
-  ctx.fillStyle = ink;
-  if (titleLines.length) { ctx.font = `800 54px ${font}`; for (const l of titleLines) { ctx.fillText(l, CX + PAD, y + 50); y += 70; } }
-  ctx.font = `500 46px ${font}`;
-  for (const l of body) { ctx.fillText(l, CX + PAD, y + 46); y += LH; }
-
-  if (pic) {
-    y += gap - 8; const w = Math.min(IW, Math.round(imgH * pic.width / pic.height));
-    const x = CX + PAD + (IW - w) / 2;
-    ctx.save(); rrect(ctx, x, y, w, imgH, 28); ctx.clip(); ctx.drawImage(pic, x, y, w, imgH); ctx.restore(); y += imgH + 8;
+  if (titleLines.length) {
+    ctx.fillStyle = ink; ctx.font = `800 ${TITLE}px ${font}`;
+    for (const l of titleLines) { ctx.fillText(l, X, y + Math.round(TITLE * 0.9)); y += Math.round(TITLE * 1.2); }
   }
-  y += gap;
-  ctx.fillStyle = muted; ctx.font = `600 34px ${font}`;
-  ctx.fillText(`♥ ${p.like_count || 0}    ·    ${p.comment_count || 0} comments`, CX + PAD, y + 40);
+  ctx.fillStyle = ink; ctx.font = `500 ${BODY}px ${font}`;
+  for (const l of body) { ctx.fillText(l, X, y + BODY); y += LH; }
 
-  // brand + link, outside the card
-  ctx.textAlign = 'center'; ctx.fillStyle = ink; ctx.font = `800 64px ${font}`; ctx.fillText('fiiyou', W / 2, CY - 70, W - 160);
-  ctx.fillStyle = muted; ctx.font = `600 34px ${font}`; ctx.fillText(`${location.host}/${p.author_username}`, W / 2, CY + cardH + 90, W - 160);
+  if (mediaH) {
+    y += GAP - 12;
+    const w = Math.min(IW, Math.round(mediaH * pic.width / pic.height)), x = X + (IW - w) / 2;
+    ctx.save(); rrect(ctx, x, y, w, mediaH, 28); ctx.clip(); ctx.drawImage(pic, x, y, w, mediaH); ctx.restore(); y += mediaH;
+  }
+
+  y += GAP;
+  ctx.fillStyle = muted; ctx.font = `600 ${STATS}px ${font}`;
+  ctx.fillText(`${p.like_count || 0} ${p.like_count === 1 ? 'like' : 'likes'}   ·   ${p.comment_count || 0} ${p.comment_count === 1 ? 'comment' : 'comments'}`, X, y + 34);
+
+  // brand above the card, fiiyou link below it
+  const link = profileUrl(p.author_username).replace(/^https?:\/\//, '');
+  ctx.textAlign = 'center';
+  ctx.fillStyle = ink; ctx.font = `800 64px ${font}`; ctx.fillText('fiiyou', W / 2, CY - 74);
+  ctx.fillStyle = muted; ctx.font = `600 36px ${font}`; ctx.fillText(ellipsize(ctx, link, W - 200), W / 2, CY + cardH + 96);
 
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not create the image'))), 'image/png'));
 }
@@ -174,40 +219,92 @@ export function SharedPostCard({ data, go }) {
     <small className="spcta">Open post</small></button>);
 }
 
+/** Story or feed: remembered while the tab is open (not stored). */
+let sessionFormat = 'story';
+
 export default function PostShareModal({ p, img, onClose, notify }) {
   const [tab, setTab] = useState('chat');
+  const [format, setFormatState] = useState(sessionFormat);
   const [blob, setBlob] = useState(null); const [url, setUrl] = useState(null); const [err, setErr] = useState('');
   const [list, setList] = useState(null); const [q, setQ] = useState(''); const [note, setNote] = useState(''); const [sent, setSent] = useState({}); const [busy, setBusy] = useState(null);
+  const [result, setResult] = useState(null);   // { text, bad } — what the last image action did
+  const [building, setBuilding] = useState(true);
   const urlRef = useRef(null);
-  const fileName = `fiiyou-${p.author_username}-${String(p.id).slice(0, 6)}.png`;
+  const fileName = `fiiyou-${p.author_username}-${String(p.id).slice(0, 6)}-${format}.png`;
 
   useEffect(() => { const k = (e) => e.key === 'Escape' && onClose(); addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
 
-  useEffect(() => {   // build the story image once
+  useEffect(() => {   // build the image once per format; the old one stays up until the new one is ready
     let on = true;
-    renderPostImage(p, { avatarUrl: img[p.author_avatar_path], imageUrl: img[p.image_path] })
-      .then((b) => { if (!on) return; urlRef.current = URL.createObjectURL(b); setBlob(b); setUrl(urlRef.current); })
-      .catch((e) => on && setErr(friendlyError(e, 'Could not create the image.')));
-    return () => { on = false; if (urlRef.current) URL.revokeObjectURL(urlRef.current); };
-  }, [p.id]);   // eslint-disable-line react-hooks/exhaustive-deps
+    setErr(''); setResult(null); setBuilding(true);
+    renderPostImage(p, { avatarUrl: img[p.author_avatar_path], imageUrl: img[p.image_path], format })
+      .then((b) => {
+        if (!on) return;
+        if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+        urlRef.current = URL.createObjectURL(b); setBlob(b); setUrl(urlRef.current);
+      })
+      .catch((e) => on && setErr(friendlyError(e, 'Could not create the image.')))
+      .finally(() => { if (on) setBuilding(false); });
+    return () => { on = false; };
+  }, [p.id, format]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current); }, []);
 
   useEffect(() => { if (tab === 'chat' && !list) loadFriends().then(setList).catch(() => { setList([]); notify('Could not load your friends', 'err'); }); }, [tab]);   // eslint-disable-line react-hooks/exhaustive-deps
   const av = useImages((list || []).map((f) => f.avatar_path));
   const shown = useMemo(() => (list || []).filter((f) => `${f.display_name} ${f.username}`.toLowerCase().includes(q.trim().toLowerCase())), [list, q]);
 
-  const download = () => { if (!url) return; const a = document.createElement('a'); a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); a.remove(); };
-  const file = () => new File([blob], fileName, { type: 'image/png' });
-  const canShareFile = !!(blob && navigator.canShare && navigator.canShare({ files: [file()] }));
-  const share = async () => {   // on a phone this opens the system sheet, which lists Instagram (Story), WhatsApp, Messenger, ...
-    try { await navigator.share({ files: [file()], text: `@${p.author_username} on fiiyou` }); }
-    catch (e) { if (e?.name !== 'AbortError') { notify('Sharing failed, the image was downloaded instead', 'err'); download(); } }
+  const file = useMemo(() => (blob ? new File([blob], fileName, { type: 'image/png' }) : null), [blob, fileName]);
+  const canShareFile = !!(file && navigator.canShare?.({ files: [file] }));
+  const postUrl = /^[0-9a-f-]{36}$/i.test(String(p.id)) ? `${SHARE_ORIGIN}/post/${p.id}` : profileUrl(p.author_username);
+  const say = (text) => setResult({ text, bad: false });
+  const oops = (text) => setResult({ text, bad: true });
+
+  const download = () => {
+    if (!url) { oops('There is no image to save yet.'); return; }
+    try {
+      const a = document.createElement('a'); a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); a.remove();
+      say('Image saved to your device.');
+    } catch { oops('Could not save the image. Try Share instead.'); }
   };
+
+  const copyImage = async () => {
+    if (!blob) { oops('There is no image to copy yet.'); return; }
+    if (!navigator.clipboard?.write || typeof window.ClipboardItem === 'undefined') {
+      oops('This browser cannot copy images. Download the image instead.'); return;
+    }
+    try { await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })]); say('Image copied. Paste it into your post or chat.'); }
+    catch { oops('Could not copy the image. Download it instead.'); }
+  };
+
+  const share = async () => {   // on a phone this opens the system sheet, which lists Instagram (Story / Feed), WhatsApp, Messenger, ...
+    if (!file) { oops('There is no image to share yet.'); return; }
+    if (typeof navigator.share !== 'function' || !navigator.canShare?.({ files: [file] })) {
+      oops('This browser cannot share images. Download or copy the image instead.'); return;
+    }
+    try { await navigator.share({ files: [file], text: `@${p.author_username} on fiiyou` }); say('Shared.'); }
+    catch (e) { if (e?.name !== 'AbortError') oops('Sharing did not finish. Download or copy the image instead.'); }
+  };
+
+  const copyLink = async () => {
+    try { await navigator.clipboard.writeText(postUrl); say('Link copied.'); return; } catch { /* fall through to the old way */ }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = postUrl; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand('copy'); ta.remove();
+      if (ok) say('Link copied.'); else oops(`Could not copy the link. It is ${postUrl}`);
+    } catch { oops(`Could not copy the link. It is ${postUrl}`); }
+  };
+
   const send = async (f) => {
     setBusy(f.id);
     try { await sendChat(f.id, encodeSharedPost(p, note)); setSent((s) => ({ ...s, [f.id]: true })); notify(`Sent to ${f.display_name || f.username}`); }
     catch (e) { notify(friendlyError(e, 'Could not send.'), 'err'); }
     setBusy(null);
   };
+
+  const pickFormat = (id) => { sessionFormat = id; setFormatState(id); };
 
   return (<div className="modal" onClick={onClose}><div className="panel mform pshare" role="dialog" aria-modal="true" aria-label="Share post" onClick={(e) => e.stopPropagation()}>
     <header className="pshead"><h3>Share post</h3><button className="ghost" onClick={onClose} aria-label="Close"><X size={16} weight="bold" aria-hidden="true" /></button></header>
@@ -216,11 +313,31 @@ export default function PostShareModal({ p, img, onClose, notify }) {
       <button role="tab" aria-selected={tab === 'image'} className={tab === 'image' ? 'on' : ''} onClick={() => setTab('image')}><ImageSquare size={16} weight="bold" aria-hidden="true" />Story image</button></div>
 
     {tab === 'image' && <>
-      <div className="psprev">{err ? <p className="err" role="alert">{err}</p> : url ? <img src={url} alt="Preview of the story image" /> : <div className="boot">Making the image…</div>}</div>
+      <div className="psformat" role="group" aria-label="Image format">
+        {FORMATS.map((f) => (
+          <button key={f.id} type="button" className={format === f.id ? 'on' : ''} aria-pressed={format === f.id} onClick={() => pickFormat(f.id)}>
+            <b>{f.label}</b><small>{f.ratio}</small>
+          </button>
+        ))}
+      </div>
+      <div className="psprev" style={{ '--ps-ar': format === 'feed' ? '4 / 5' : '9 / 16' }} aria-busy={building}>
+        {err ? <p className="err" role="alert">{err}</p>
+          : url ? <img src={url} alt="Preview of the share image" className={building ? 'dim' : ''} />
+            : <div className="boot" role="status">Making the image…</div>}
+      </div>
       <div className="acts pswrap">
-        {canShareFile && <button className="primary" onClick={share}><ShareNetwork size={16} weight="bold" aria-hidden="true" />Share…</button>}
-        <button className={canShareFile ? 'ghost' : 'primary'} disabled={!url} onClick={download}><DownloadSimple size={16} weight="bold" aria-hidden="true" />Download</button></div>
-      <small className="muted">{canShareFile ? 'Share opens your phone’s share sheet: pick Instagram, then Story.' : 'Download the image, then add it to your Instagram story (or any app) from your gallery.'}</small>
+        <button className="primary" onClick={share} disabled={!url}><ShareNetwork size={16} weight="bold" aria-hidden="true" />Share…</button>
+        <button className="ghost" onClick={download} disabled={!url}><DownloadSimple size={16} weight="bold" aria-hidden="true" />Download</button>
+        <button className="ghost" onClick={copyImage} disabled={!url}><CopySimple size={16} weight="bold" aria-hidden="true" />Copy image</button>
+        <button className="ghost" onClick={copyLink}><LinkSimple size={16} weight="bold" aria-hidden="true" />Copy link</button>
+      </div>
+      <small className={`psnote${result?.bad ? ' bad' : ''}`} role="status" aria-live="polite">
+        {result
+          ? <>{result.bad ? <WarningCircle size={14} weight="bold" aria-hidden="true" /> : <Check size={14} weight="bold" aria-hidden="true" />}{result.text}</>
+          : canShareFile
+            ? 'Share opens your phone’s share sheet: pick Instagram, then Story or Feed.'
+            : 'Download or copy the image, then add it to Instagram (or any app) from your gallery.'}
+      </small>
     </>}
 
     {tab === 'chat' && <>

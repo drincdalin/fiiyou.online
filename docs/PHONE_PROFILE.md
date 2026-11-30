@@ -19,7 +19,8 @@ Per card, the phone presentation:
 - **Flow cards** (everything except `sticker`): `order` (position in the phone flow, 0–79),
   `visible` (shown on phone), `w` / `h` (size in units, 40–2000).
 - **Stickers**: `pin` (`{ card: <card id | null>, v: "t" | "b" }` — which card the sticker
-  hangs from, and which edge), `y` (vertical offset from that edge, in units, −30000…30000),
+  hangs from, and which edge), `x` (horizontal offset, in units, an integer −30000…30000,
+  clamped on save), `y` (vertical offset from that edge, in units, −30000…30000),
   `scale` (size multiplier, 0.2–5), `visible`.
 
 An empty object means "fall back to desktop": cards keep the desktop flow order, visibility

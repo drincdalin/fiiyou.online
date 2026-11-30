@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { PRESETS, SIGNAL_IDS, fromPreset, defaultAlgo, sanitizeAlgo, presetOf, algoName, sameAlgo, addTerms, norm, signalsOf, scorePost, isMuted, rankPosts, stableOrder, describeAlgo, previewAlgo, friendActivity, FRIEND_TOP, algoKey, LIMITS } from '../../src/lib/feedAlgo.js';
+import { PRESETS, SIGNAL_IDS, fromPreset, defaultAlgo, sanitizeAlgo, presetOf, algoName, sameAlgo, addTerms, norm, signalsOf, scorePost, isMuted, rankPosts, stableOrder, describeAlgo, previewAlgo, friendActivity, FRIEND_TOP, algoKey, LIMITS, SELF_CAP_EVERY, OTHERS_FRESH_H, STALE_DAYS, freshFromOthers } from '../../src/lib/feedAlgo.js';
 import { getSeenIds, markSeen, clearSeen, _resetSeenForTests, CAP, TTL_MS } from '../../src/lib/seenStore.js';
 import { parseState, getState, patchState, saveCustom, chooseDefault, recordDismissal, shouldPrompt, emptyState, PROMPT_GAP_MS, MAX_DISMISSALS, chooseChrono, syncNow, getSync, mergeStates, normalize, toWire, _resetForTests } from '../../src/lib/feedAlgoStore.js';
 
@@ -98,6 +98,75 @@ test('keep it varied spreads one person\'s posts out and drops nothing', () => {
   assert.equal(r.rows.length, 6);
   assert.deepEqual(ids(r).slice(0, 4), ['a1', 'b1', 'c1', 'a2']);   // A, B, C, then A again: nobody twice within three spots while others are available
   assert.deepEqual(new Set(ids(r)), new Set(rows.map((p) => p.id)));
+});
+
+/* ---------------- own posts, new posts from others, stale popularity ---------------- */
+
+/** The most of their own posts ('me') that ever sit in `every` consecutive spots in a row. */
+const ownDensity = (out, every = SELF_CAP_EVERY) => { let most = 0; for (let i = 0; i + every <= out.length; i++) { const n = out.slice(i, i + every).filter((id) => String(id).startsWith('me')).length; if (n > most) most = n; } return most; };
+
+/** Four of their own posts (those score highest) mixed with twelve from other people. */
+const capRows = () => [
+  ...Array.from({ length: 4 }, (_, i) => post(`me${i}`, { author_id: 'me', created_at: hoursAgo(i + 1) })),
+  ...Array.from({ length: 12 }, (_, i) => post(`o${i}`, { author_id: `o-${i}`, created_at: hoursAgo(i + 2) })),
+];
+
+test('their own posts never take more than one of every SELF_CAP_EVERY spots at the top', () => {
+  assert.equal(SELF_CAP_EVERY, 4);
+  const rows = capRows();
+  const out = ids(rankPosts(rows, only({ close: 4 }, { varied: true }), ctx));   // their own posts score highest, so alone they would fill the top
+  assert.deepEqual(out.slice(0, 4), ['me0', 'o0', 'o1', 'o2']);   // their newest leads, then three other people before the next one of theirs
+  assert.equal(ownDensity(out), 1);
+  assert.equal(out.length, rows.length);   // spread out, never dropped
+});
+test('ctx.ownOnly turns the own-post cap off, because that is their own history', () => {
+  const a = only({ close: 4 }, { varied: true });
+  const history = ids(rankPosts(capRows(), a, { ...ctx, ownOnly: true }));
+  assert.deepEqual(history.slice(0, 4), ['me0', 'o0', 'o1', 'me1']);   // only "keep it varied" left: their posts stay in the order they wrote them
+  assert.equal(ownDensity(history), 2);
+  assert.deepEqual(history.filter((id) => id.startsWith('me')), ['me0', 'me1', 'me2', 'me3']);
+});
+
+test('a 2-hour-old post by someone else climbs over a 3-day-old popular post (default preset)', () => {
+  const other = post('new', { author_id: 'x', created_at: hoursAgo(2) });
+  const popular = post('liked', { author_id: 'y', created_at: hoursAgo(72), like_count: 40, comment_count: 8 });
+  assert.deepEqual(ids(rankPosts([popular, other], defaultAlgo(), ctx)), ['new', 'liked']);
+  assert.equal(signalsOf(post('h', { created_at: hoursAgo(24) }), ctx).fresh, 0.5);   // the Fresh signal still halves every 24 hours
+  assert.ok(Math.abs(freshFromOthers(post('h', { created_at: hoursAgo(2) }), ctx) - 2 / 3) < 1e-12);   // the bonus fades evenly to nothing at the line
+  assert.equal(freshFromOthers(post('h', { created_at: hoursAgo(OTHERS_FRESH_H) }), ctx), 0);
+  assert.equal(freshFromOthers(post('h', { author_id: 'me', created_at: hoursAgo(0.1) }), ctx), 0);   // their own posts get no bonus
+});
+
+test('an old popular post from someone who is not a friend is damped, not removed', () => {
+  const a = only({ popular: 4, talk: 4 });
+  const old = post('old', { author_id: 'x', created_at: hoursAgo(24 * (STALE_DAYS + 1)), like_count: 100, comment_count: 100 });
+  const recent = post('recent', { author_id: 'y', created_at: hoursAgo(48), like_count: 3, comment_count: 3 });
+  assert.deepEqual(ids(rankPosts([old, recent], a, ctx)), ['recent', 'old']);   // still in the feed, just below
+  assert.ok(scorePost({ ...old, author_is_friend: true }, a, ctx) > scorePost(old, a, ctx));   // a friend's old post keeps its pull
+  assert.equal(signalsOf(post('young', { created_at: hoursAgo(24 * (STALE_DAYS - 1)), like_count: 100 }), ctx).popular, 1);   // under a week: untouched
+});
+
+test('ranking is deterministic: the same rows and ctx.now give the same order', () => {
+  const rows = [...capRows(), post('liked', { author_id: 'z', created_at: hoursAgo(72), like_count: 40, comment_count: 8 })];
+  const first = ids(rankPosts(rows, defaultAlgo(), ctx));
+  assert.deepEqual(ids(rankPosts(rows, defaultAlgo(), ctx)), first);
+  assert.deepEqual(ids(rankPosts([...rows].reverse(), defaultAlgo(), ctx)), first);   // the order they arrive in does not matter either
+});
+
+test('the cap and the boosts never lose a post: the same ids come out as went in', () => {
+  const rows = [
+    post('me1', { author_id: 'me', created_at: hoursAgo(1) }),
+    post('me2', { author_id: 'me', created_at: hoursAgo(2), like_count: 3 }),
+    post('me3', { author_id: 'me', created_at: hoursAgo(3) }),
+    post('n1', { author_id: 'n', created_at: hoursAgo(0.5) }),
+    post('n2', { author_id: 'm', created_at: hoursAgo(30), like_count: 50 }),
+    post('n3', { author_id: 'k', created_at: hoursAgo(24 * 9), like_count: 99, comment_count: 99 }),
+    post('f1', { author_id: 'f', created_at: hoursAgo(24 * 9), author_is_friend: true }),
+    { id: 'bare' },
+  ];
+  const out = ids(rankPosts(rows, defaultAlgo(), { ...ctx, seen: new Set(['me1']) }));
+  assert.equal(out.length, rows.length);   // their own already-seen post stays too
+  assert.deepEqual([...out].sort(), rows.map((r) => r.id).sort());
 });
 
 test('odd input never throws', () => {
