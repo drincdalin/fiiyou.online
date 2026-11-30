@@ -1,0 +1,34 @@
+/* Final finish for the app's own screens (Home feed, post cards, the sidebar card): quiet surfaces, hairlines, one clear action per area.
+   Loads after every other sheet, so it only has to be right, not loud. Profiles keep their owner's look: everything about cards is scoped
+   with :not(.page *); the two person-link / mention rules at the top are the only ones that also reach profile pages. */
+
+/* ---------- @mentions and #tags: the one place a post text may stand out. Accent colour (the readable --accent-fg variant, so it works on any theme), soft tint behind. ---------- */
+a.mention, span.mention, .page a.mention, .tag {
+  color: var(--accent-fg, var(--accent)); font-weight: 600; text-decoration: none;
+  padding: 1px 5px; margin: 0 -1px; border-radius: 6px;
+  background: color-mix(in srgb, var(--accent-fg, var(--accent)) 13%, transparent);
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  transition: background-color .15s var(--app-ease, ease);
+}
+a.mention:hover, a.mention:focus-visible, .tag:hover, .tag:focus-visible { background: color-mix(in srgb, var(--accent-fg, var(--accent)) 24%, transparent); text-decoration: none; }
+
+/* ---------- Home sidebar card ---------- */
+.snap.panel:not(.page *) { padding: 18px; gap: 16px; }
+.snap .snaptop b { font-size: 1rem; font-weight: 650; }
+.snap .snaptop small { color: var(--muted); }
+.snap .stats3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; overflow: hidden; border: 1px solid var(--app-hairline); border-radius: 14px; }
+.snap .stats3 > * { display: grid; justify-items: center; align-content: center; gap: 2px; padding: 12px 6px; border: 0; border-radius: 0; background: transparent; color: var(--ink); box-shadow: none; }
+.snap .stats3 > * + * { border-left: 1px solid var(--app-hairline); }
+.snap .stats3 button { cursor: pointer; transition: background-color .15s var(--app-ease, ease); }
+.snap .stats3 button:hover { background: var(--g2); }
+.snap .stats3 b { font-size: 1.125rem; font-weight: 700; color: var(--ink); }
+.snap .stats3 small { font-size: .75rem; color: var(--muted); }
+.snap .primary.wide { background: var(--g2) none; color: var(--ink); border: 1px solid var(--app-hairline-strong); box-shadow: none; }   /* the composer is the main action on Home; this one is secondary */
+.snap .primary.wide:hover { background: var(--g3); filter: none; }
+
+/* ---------- layout safety: a wide row can never push a page off-centre ---------- */
+/* A grid column sized "auto" grows to fit its widest child. On People the trending chips (one long nowrap row) stretched the column past the page's own
+   max-width, so everything slid right of centre, worse on narrower laptop screens. One minmax(0, 1fr) column cannot grow, and chip rows wrap. */
+.plain, .sview, .homemain { grid-template-columns: minmax(0, 1fr); }
+.plain > .tabs, .sview > .tabs { flex-wrap: wrap; overflow: visible; }
+

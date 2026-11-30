@@ -5,6 +5,7 @@ import { DeletePlaceModal, DeleteContentModal, AccountActionModal, RestrictModal
 import { SCOPES } from '../lib/restrictions.js';
 import { Flag, UsersThree, HardDrives, ClipboardText, EnvelopeSimple, Prohibit } from '@phosphor-icons/react';
 import { PageLoading } from './states.jsx';
+import { ProfileLink } from './router.jsx';
 
 const TAB_ICONS = { reports: Flag, restrictions: Prohibit, users: UsersThree, emails: EnvelopeSimple, storage: HardDrives, log: ClipboardText };
 
@@ -26,7 +27,7 @@ function Reports({ go, notify, refresh, role }) {
           <div>{p.display_name && <b>{p.display_name}</b>} <span className="muted">@{p.author}</span>{p.body && <p className="pre">{p.title ? `${p.title}: ` : ''}{p.body}</p>}
             {p.image_path && img[p.image_path] && <img className="athumb" src={img[p.image_path]} alt="" />}</div></div>}
         <div className="acts">
-          {p && <button className="ghost sm" onClick={() => go('profile', p.author)}>Open profile</button>}
+          {p && <ProfileLink username={p.author} className="ghost sm">Open profile</ProfileLink>}
           {p && r.target_type === 'place' && <button className="ghost sm danger" onClick={() => setDp({ id: r.target_id, name: p.title, creator: p.author })}>Delete place…</button>}
           {p && r.target_type !== 'profile' && r.target_type !== 'place' && <button className="ghost sm danger" onClick={() => setDc({ type: r.target_type, id: r.target_id, reportId: r.id, author: p.author })}>Delete content…</button>}
           {p && r.target_type !== 'place' && p.author_id && <button className="ghost sm danger" onClick={() => setRs({ id: p.author_id, username: p.author, preset: r.target_type === 'post_comment' || r.target_type === 'wall_comment' ? ['comments'] : r.target_type === 'post' ? ['posts'] : [] })}>Restrict author…</button>}
@@ -57,11 +58,11 @@ function Users({ go, notify, refresh }) {
       {ex === false ? <p className="muted">Run supabase/migrations/0059_photo_limit_exempt.sql to use this.</p>
         : ex && !ex.length ? <p className="muted">Nobody yet. Everyone can have up to 15 photos. Use “Lift photo limit” on a person below to let them add more (up to 200).</p>
         : ex && ex.map((x) => (<div className="row" key={x.id}><Avatar src={img[x.avatar_path]} size={44} />
-          <button className="link" onClick={() => go('profile', x.username)}><span>{x.display_name}</span><small>@{x.username} · since {new Date(x.granted_at).toLocaleDateString('ro-RO')}</small></button>
+          <ProfileLink username={x.username} className="link"><span>{x.display_name}</span><small>@{x.username} · since {new Date(x.granted_at).toLocaleDateString('ro-RO')}</small></ProfileLink>
           <span className="acts"><button className="ghost sm" onClick={() => setExempt(x, false)}>Restore limit</button></span></div>))}</div>
     <input placeholder="Search username or display name (empty = newest)" value={q} onChange={(e) => setQ(e.target.value)} />
     {rows.map((u) => (<div className="row" key={u.id}><Avatar src={img[u.avatar_path]} size={44} />
-      <button className="link" onClick={() => go('profile', u.username)}><span>{u.display_name}{u.verified && <em className="badge vb">Verified</em>}{exIds.has(u.id) && <em className="badge">No photo limit</em>}</span><small>@{u.username} · joined {new Date(u.created_at).toLocaleDateString('ro-RO')} · {u.post_count} posts{u.open_reports > 0 ? ` · ${u.open_reports} open reports` : ''}</small></button>
+      <ProfileLink username={u.username} className="link"><span>{u.display_name}{u.verified && <em className="badge vb">Verified</em>}{exIds.has(u.id) && <em className="badge">No photo limit</em>}</span><small>@{u.username} · joined {new Date(u.created_at).toLocaleDateString('ro-RO')} · {u.post_count} posts{u.open_reports > 0 ? ` · ${u.open_reports} open reports` : ''}</small></ProfileLink>
       <span className="acts"><button className={u.verified ? 'ghost sm' : 'primary sm'} onClick={() => verify(u)}>{u.verified ? 'Unverify' : 'Verify'}</button>{ex !== false && <button className="ghost sm" onClick={() => setExempt(u, !exIds.has(u.id))}>{exIds.has(u.id) ? 'Restore photo limit' : 'Lift photo limit'}</button>}<button className="ghost sm danger" onClick={() => setRs({ id: u.id, username: u.username })}>Restrict…</button><button className="ghost sm danger" onClick={() => setDa({ mode: 'delete', id: u.id, username: u.username })}>Delete…</button><button className="ghost sm danger" onClick={() => setDa({ mode: 'ban', id: u.id, username: u.username })}>Ban &amp; delete…</button></span></div>))}
     {rs && <RestrictModal target={rs} notify={notify} onClose={() => setRs(null)} onDone={() => setRs(null)} />}
     {da && <AccountActionModal target={da} notify={notify} onClose={() => setDa(null)} onDone={() => { setDa(null); load(); refresh(); }} />}</>);
@@ -81,12 +82,12 @@ function Restrictions({ go, notify }) {
     <div className="panel"><h3>Restrict a member</h3>
       <p className="muted">Stops an account from posting, commenting or messaging for a set time. The person is told what, until when and why.</p>
       <input placeholder="Search username or name" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a member" />
-      {found.map((u) => (<div className="row" key={u.id}><Avatar src={img[u.avatar_path]} size={40} /><button className="link" onClick={() => go('profile', u.username)}><span>{u.display_name}{u.restricted && <em className="badge vb">Restricted</em>}</span><small>@{u.username}</small></button>
+      {found.map((u) => (<div className="row" key={u.id}><Avatar src={img[u.avatar_path]} size={40} /><ProfileLink username={u.username} className="link"><span>{u.display_name}{u.restricted && <em className="badge vb">Restricted</em>}</span><small>@{u.username}</small></ProfileLink>
         <span className="acts"><button className="ghost sm danger" onClick={() => setRs({ id: u.id, username: u.username })}>Restrict…</button></span></div>))}</div>
     <div className="tabs">{[[false, 'active'], [true, 'history']].map(([v, l]) => <button key={l} className={all === v ? 'on' : ''} onClick={() => setAll(v)}>{l}</button>)}</div>
     {!rows ? <PageLoading /> : !rows.length ? <p className="empty">{all ? 'No restrictions yet.' : 'Nobody is restricted right now.'}</p> : rows.map((r) => (
       <article className="panel arep" key={r.id}>
-        <header><button className="link" onClick={() => go('profile', r.username)}><b>{r.display_name || r.username}</b> <span className="muted">@{r.username}</span></button>
+        <header><ProfileLink username={r.username} className="link"><b>{r.display_name || r.username}</b> <span className="muted">@{r.username}</span></ProfileLink>
           <span className={`badge${r.active ? ' vb' : ''}`}>{r.active ? left(r.expires_at) : r.lifted_at ? 'lifted' : 'ended'}</span></header>
         <p>{r.scopes.map((s) => SCOPE_LABEL[s] || s).join(' · ')}</p>
         <p className="muted"><small>Until {new Date(r.expires_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })} · by @{r.by_username || '?'} · {ago(r.created_at)}</small></p>

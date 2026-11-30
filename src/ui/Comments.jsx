@@ -10,6 +10,7 @@ import GifPicker from './GifPicker.jsx';
 import { decodeGif, encodeGif } from '../lib/gifs.js';
 import { RestrictionBanner } from './useRestrictions.jsx';
 import { DeleteContentModal, RestrictModal, useStaffRole } from './ModerationModals.jsx';
+import { ProfileLink } from './router.jsx';
 
 /** Comment thread of one post: likes, replies (one level deep) and @mentions. Used inside PostCard.
  *  Props: postId, postAuthorId (the post author may delete any comment), me, go(view, arg), notify, fail(err) (error toast),
@@ -62,11 +63,11 @@ export default function Comments({ postId, postAuthorId, me, go, notify, fail, o
     const canDel = c.author.id === me.id || postAuthorId === me.id; const theirs = c.author.id !== me.id;
     const n = kids[c.id]?.length || 0; const shown = n <= 2 || openT.has(c.id);
     return (<li key={c.id} className="cm">
-      <button type="button" className="cmav" aria-label={`Open ${c.author.display_name}'s profile`} onClick={() => go('profile', c.author.username)}><Avatar src={img[c.author.avatar_path]} size={isReply ? 26 : 32} /></button>
+      <ProfileLink username={c.author.username} className="cmav" aria-label={`Open ${c.author.display_name}'s profile`}><Avatar src={img[c.author.avatar_path]} size={isReply ? 26 : 32} /></ProfileLink>
       <div className="cmmain">
         <div className="cmbubble">
           <div className="cmhead">
-            <button type="button" className="ulink cmname" onClick={() => go('profile', c.author.username)}><b>{c.author.display_name}</b></button>
+            <ProfileLink username={c.author.username} className="ulink cmname"><b>{c.author.display_name}</b></ProfileLink>
             {c.author.id === postAuthorId && <span className="cmop">Author</span>}
             <small className="cmmeta">@{c.author.username} · {ago(c.created_at)}</small>
             {canDel && <button type="button" className="cmdel" aria-label="Delete comment" title="Delete comment" onClick={() => del(c)}><Trash size={14} weight="bold" aria-hidden="true" /></button>}

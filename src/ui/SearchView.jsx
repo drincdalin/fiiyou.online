@@ -5,6 +5,7 @@ import { PostCard } from './parts.jsx';
 import { ErrorState, friendlyError } from './errors.jsx';
 import LocalityPicker from './LocalityPicker.jsx';
 import { RowsSkeleton } from './states.jsx';
+import { ProfileLink } from './router.jsx';
 
 /** Search (/search?q=…) and the hashtag page (/tag/<tag>). One place for finding things:
  *  - nothing typed: trending hashtags + people to discover (random or newest, any locality)
@@ -65,8 +66,8 @@ export default function SearchView({ me, go, notify, onInvite, initialQuery = ''
     if (sentTo(p.id)) return <small>Request sent</small>;
     return <button className="primary sm" onClick={() => act(() => friends.sendRequest(p.id), 'Request sent')}>Add</button>;
   };
-  const person = (p) => (<div className="row" key={p.id}><button type="button" className="who" aria-label="Open profile" onClick={() => go('profile', p.username)}><Avatar src={img[p.avatar_path]} size={44} /></button>
-    <button className="link" onClick={() => go('profile', p.username)}>{p.display_name}<small>{[p.headline, lname(p.locality_id)].filter(Boolean).join(' · ') || `@${p.username}`}</small></button>{status(p)}</div>);
+  const person = (p) => (<div className="row" key={p.id}><ProfileLink username={p.username} className="who" aria-label="Open profile"><Avatar src={img[p.avatar_path]} size={44} /></ProfileLink>
+    <ProfileLink username={p.username} className="link">{p.display_name}<small>{[p.headline, lname(p.locality_id)].filter(Boolean).join(' · ') || `@${p.username}`}</small></ProfileLink>{status(p)}</div>);
 
   const postList = (list) => list.map((p) => <PostCard key={p.id} p={p} me={me} img={img} go={go} onChange={change} onDelete={drop} notify={notify} />);
   const loading = (searching || tag) && rows === null && !err;

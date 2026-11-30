@@ -50,7 +50,7 @@ body { background: var(--g0); color: var(--ink); }
 .err::before, .toast.err::before { content: "\26A0\FE0E\00a0"; }
 .okmsg::before, .toast:not(.err)::before { content: "\2713\00a0"; }
 .err, .okmsg { font-weight: 700; }
-.note, .evmeta, .maphint, .snapstats b, .stats4 .hot b, .newp button:hover small { color: var(--accent-fg); }
+.note, .evmeta, .maphint, .snapstats b, .stats4 .hot b, .newp :is(button, a):hover small { color: var(--accent-fg); }
 .evmeta { color: var(--ink); }
 .stats4 .hot { border-color: var(--accent); }
 .link:hover { color: inherit; }
@@ -185,7 +185,7 @@ button.ghost[aria-label], .cm > .ghost.sm { align-self: flex-start; flex: none; 
 input:disabled, select:disabled, textarea:disabled { opacity: .55; cursor: not-allowed; }
 
 /* feel: every control eases in the same way */
-.primary, .ghost, .like, .tabs button, .filebtn, .arrow, .menu button, .crow2, .row, .chip, .preset, .top button {
+.primary, .ghost, .like, .tabs button, .filebtn, .arrow, .menu button, .crow2, .row, .chip, .preset, .top :is(button, a) {
   transition: background .15s, border-color .15s, color .15s, box-shadow .15s, transform .1s var(--ease), filter .15s;
 }
 .menu { transform-origin: top right; animation: rise .16s var(--ease); }
@@ -200,7 +200,7 @@ input:disabled, select:disabled, textarea:disabled { opacity: .55; cursor: not-a
 
 /* small touches */
 ::placeholder { color: var(--muted); opacity: 1; }
-a { color: var(--link-fg); }
+:where(a:not(.pl, .ilink)) { color: var(--link-fg); }   /* links inside the app (people, posts, tags) keep the colour of the text around them; see profileLinks.css */
 .page a, .page .link { color: var(--link); }
 hr { border: 0; border-top: 2px solid var(--g3); }
 img { image-rendering: auto; }

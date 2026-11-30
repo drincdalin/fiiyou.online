@@ -6,6 +6,8 @@ import { Avatar, ago, useImages } from './shared.jsx';
 import { Verified } from './parts.jsx';
 import { groupNotifications, ungroupNotifications, actorsLabel } from '../lib/notifGroups.js';
 import { NoticeSkeleton } from './states.jsx';
+import { hrefOf, ProfileLink } from './router.jsx';
+import { profilePath } from '../lib/links.js';
 
 // ---------------------------------------------------------------------------------------------
 // The only calls this file makes to your backend (see api/social.js, 0020_notifications.sql and 0025_wall_notifications.sql):
@@ -78,6 +80,12 @@ export function NotificationList({ go, notify, tick, onRead, limit, grouped = tr
   const shown = limit ? groups.slice(0, limit) : groups;   // the account menu shows the latest few; the page shows all
 
   // Post likes / post comments open the post. Wall comments and photo likes happened on MY profile, so they open my profile.
+  const dest = (g) => {   // the same place visit() goes, as an address, so the row is a real link (open in a new tab, copy the link)
+    const r = g.latest;
+    if (r.post_id) return `/post/${encodeURIComponent(r.post_id)}`;
+    if ((r.type === 'wall_comment' || r.type === 'photo_like' || r.type === 'profile_like') && r.profile_username) return profilePath(r.profile_username) || '/notifications';
+    return (r.actor && profilePath(r.actor.username)) || '/notifications';
+  };
   const visit = (g) => {
     const r = g.latest;
     if (r.post_id) go('post', r.post_id);
@@ -89,9 +97,13 @@ export function NotificationList({ go, notify, tick, onRead, limit, grouped = tr
     {!rows ? <NoticeSkeleton /> : !groups.length ? <p className="muted nempty">Nothing yet. Likes, replies and mentions will show up here.</p>
       : <ul className="nlist">{shown.map((g) => { const [Icon, single] = KINDS[g.type] || [Bell, 'did something']; const text = g.targetCount > 1 && PLURAL[g.type] ? PLURAL[g.type] : single; const r = g.latest; const count = g.rows.length; return (
         <li key={g.key} className="nitem">
-          <button type="button" className={`nrow${g.unread ? ' new' : ''}`} onClick={() => visit(g)}>
-            <span className="nav2"><Avatar src={img[r.actor?.avatar_path]} size={36} name={r.actor?.display_name || r.actor?.username} /><i className="nic"><Icon size={10} weight="fill" aria-hidden="true" /></i></span>
-            <span className="ntxt"><span><b>{actorsLabel(g.actors)}</b>{g.actors.length === 1 && g.actors[0].official && <Verified />} {text}{count > g.actors.length && g.actors.length === 1 && g.targetCount <= 1 ? ` (${count})` : ''}</span><small>{ago(r.created_at)}</small></span></button>
+          {/* The row is not one big link: the picture and the name open that person's profile, everything else opens what happened (a post, your wall...).
+              The stretched .nrowgo link sits under them, so each click lands where it looks like it will, and no link contains another. */}
+          <div className={`nrow${g.unread ? ' new' : ''}`}>
+            <a href={hrefOf(dest(g))} className="nrowgo" aria-label={`${actorsLabel(g.actors)} ${text}`} onClick={(e) => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.defaultPrevented) { e.preventDefault(); visit(g); } }} />
+            <ProfileLink username={r.actor?.username} className="nav2" tabIndex={-1} aria-hidden="true"><Avatar src={img[r.actor?.avatar_path]} size={36} name={r.actor?.display_name || r.actor?.username} /><i className="nic"><Icon size={10} weight="fill" aria-hidden="true" /></i></ProfileLink>
+            <span className="ntxt"><span>{g.actors.length === 1 && r.actor?.username ? <ProfileLink username={r.actor.username} className="nwho"><b>{actorsLabel(g.actors)}</b></ProfileLink> : <b>{actorsLabel(g.actors)}</b>}{g.actors.length === 1 && g.actors[0].official && <Verified />} {text}{count > g.actors.length && g.actors.length === 1 && g.targetCount <= 1 ? ` (${count})` : ''}</span><small>{ago(r.created_at)}</small></span>
+          </div>
         </li>); })}</ul>}
     {limit && (groups.length > limit || (rows?.length || 0) > shown.length) && <button type="button" className="nseeall" onClick={() => go('notifications')}>See all notifications<ArrowRight size={14} weight="bold" aria-hidden="true" /></button>}
     {!limit && rows && rows.length >= fetchN && <button type="button" className="nseeall nmore" onClick={() => setFetchN((n) => n + PAGE_SIZE)}>Show older notifications</button>}

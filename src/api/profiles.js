@@ -2,18 +2,21 @@ import { supabase, unwrap } from '../lib/client.js';
 import { uploadImage, deleteImage } from './media.js';
 import { cleanPhoneTheme } from '../lib/phoneLayout.js';
 
+/** Every profile column the app reads. feed_prefs (0062) is private and is not in this list on purpose: `select *` is refused by the database now. */
+export const PROFILE_COLS = 'id, username, display_name, headline, bio, locality_id, avatar_path, show_on_map, wall_policy, theme, created_at, updated_at, music, custom_css, onboarded_at, phone_theme, is_official, github_repo';
+
 const EDITABLE = ['display_name', 'headline', 'bio', 'locality_id', 'show_on_map', 'wall_policy', 'theme', 'music', 'custom_css', 'onboarded_at', 'phone_theme'];
 
 export async function getMyProfile() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null;
-  return unwrap(await supabase.from('profiles').select('*, locality:localities(*)').eq('id', user.id).single());
+  return unwrap(await supabase.from('profiles').select(`${PROFILE_COLS}, locality:localities(*)`).eq('id', user.id).single());
 }
 
 /** Everything the profile page needs, in one round of parallel queries. */
 export async function getFullProfile(username) {
   const profile = unwrap(await supabase.from('profiles')
-    .select('*, locality:localities(id, name, slug)').eq('username', username.toLowerCase()).maybeSingle());
+    .select(`${PROFILE_COLS}, locality:localities(id, name, slug)`).eq('username', username.toLowerCase()).maybeSingle());
   if (!profile) return null;
   const [cards, top, friendRows, relationship, photos, views, badgeRows, likeRows] = await Promise.all([
     supabase.from('profile_cards').select('*').eq('profile_id', profile.id).eq('visible', true).order('y').order('z'),
@@ -63,7 +66,7 @@ export async function updateMyProfile(patch) {
   const clean = Object.fromEntries(Object.entries(patch).filter(([k]) => EDITABLE.includes(k)));
   if (clean.music && typeof clean.music === 'object') { const { audio, ...rest } = clean.music; clean.music = rest; }   // uploaded audio no longer exists: never send the old key back (the database refuses it)
   const { data: { user } } = await supabase.auth.getUser();
-  return unwrap(await supabase.from('profiles').update(clean).eq('id', user.id).select().single());
+  return unwrap(await supabase.from('profiles').update(clean).eq('id', user.id).select(PROFILE_COLS).single());
 }
 
 /** theme keys: bg_color, text_color, link_color, accent_color, border_color, bg_image, bg_repeat, font, cursor */
@@ -76,7 +79,7 @@ export const updateMyPhoneTheme = (phoneTheme) => updateMyProfile({ phone_theme:
 export async function setAvatar(file) {
   const me = await getMyProfile();
   const path = await uploadImage(file, 'avatar');
-  const updated = unwrap(await supabase.from('profiles').update({ avatar_path: path }).eq('id', me.id).select().single());
+  const updated = unwrap(await supabase.from('profiles').update({ avatar_path: path }).eq('id', me.id).select(PROFILE_COLS).single());
   if (me.avatar_path) await deleteImage(me.avatar_path).catch(() => {});   // don't leak old files
   return updated;
 }

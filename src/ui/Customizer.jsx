@@ -1284,7 +1284,7 @@ export default function Customizer({ draft, setDraft, onClose, reload, sel, setS
   const prevTimers = useRef([]);                           // pending "send the draft again" timers for a preview that is still booting
   const bodyRef = useRef(null);
   const startRef = useRef(null);
-  if (startRef.current === null) startRef.current = JSON.stringify(draft);
+  if (startRef.current === null) startRef.current = draft.remixBase ?? JSON.stringify(draft);   // a remixed draft starts out unsaved
   const originalRef = useRef(null);
   if (originalRef.current === null) originalRef.current = { cards: draft.cards.map((c) => c) };
 
@@ -1302,7 +1302,7 @@ export default function Customizer({ draft, setDraft, onClose, reload, sel, setS
     profiles.getMyProfile().then((p) => {
       const pt = p?.phone_theme && typeof p.phone_theme === 'object' && !Array.isArray(p.phone_theme) ? p.phone_theme : {};
       phoneThemeOrig.current = pt;
-      setPhoneThemeState(pt);
+      setPhoneThemeState(draft.remixPhoneTheme !== undefined ? draft.remixPhoneTheme : pt);
     }).catch(() => { phoneThemeOrig.current = {}; setPhoneThemeState({}); });
   }, []);
   useEffect(() => {   // reserve room beside the sheet for the preview while in phone mode

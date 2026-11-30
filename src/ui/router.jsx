@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { profilePath, internalTarget } from '../lib/links.js';
 
 /* Tiny path router (real URLs, no #/hash). No dependencies.
  *   /            home
@@ -88,6 +89,37 @@ export function Link({ to, replace, onClick, ...props }) {
         navigate(to, { replace });
       }}
     />
+  );
+}
+
+/** The hosts that mean "this platform", for turning a pasted address into an in-app link. */
+const HOSTS = [...new Set([location.host, 'app.fiiyou.online'])];
+/** A pasted address that is a profile / post / hashtag of this platform -> { kind, path, label }, otherwise null. */
+export const internalLink = (url) => internalTarget(url, HOSTS);
+/** The real address of a link inside the app (with the base path), for href. */
+export const hrefOf = (to) => BASE + to;
+const modified = (e) => e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
+
+/** A link to a person's profile: a real <a href="/username"> (open in a new tab, copy the address, long-press on a phone) that opens in the app without a reload.
+ *  Give it the same className the old button had. onNavigate runs just before it goes (to close a pop-up). Without a usable username it is plain text. */
+export function ProfileLink({ username, onNavigate, className = '', children, ...props }) {
+  const to = profilePath(username);
+  if (!to) return <span className={className}>{children}</span>;
+  return (
+    <a
+      {...props}
+      href={BASE + to}
+      className={`pl${className ? ` ${className}` : ''}`}
+      onClick={(e) => {
+        props.onClick?.(e);
+        if (modified(e) || props.target) return;
+        e.preventDefault();
+        onNavigate?.();
+        navigate(to);
+      }}
+    >
+      {children}
+    </a>
   );
 }
 

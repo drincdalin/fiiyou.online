@@ -89,7 +89,7 @@ i { display: block; width: 100%; height: 100%; background: var(--g3); }
 .card h2 { margin: 0 0 .6rem; font-size: 1em; font-weight: 600; } .pre { white-space: pre-wrap; margin: 0; overflow-wrap: anywhere; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; } .tags span { border: var(--bw) var(--bs) var(--border); padding: .1rem .7rem; border-radius: var(--r3); }
 .gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: var(--step); } .gal img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--r3); }
-.top { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--step); } .top button { background: none; border: 0; display: grid; gap: 4px; text-align: center; font-size: 0.85em; color: var(--text); }
+.top { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--step); } .top :is(button, a) { background: none; border: 0; display: grid; gap: 4px; text-align: center; font-size: 0.85em; color: var(--text); }
 .top img, .top i { aspect-ratio: 1; object-fit: cover; border-radius: var(--r3); width: 100%; height: auto; }
 .page input { background: color-mix(in srgb, var(--card) 80%, #000); border-color: var(--border); border-radius: var(--r3); } .page .primary { background: var(--accent); border-color: var(--accent); color: #fff; border-radius: var(--r3); } .page .ghost { border-color: var(--border); color: var(--text); border-radius: var(--r3); }
 .page .msg { border-color: var(--border); }
@@ -211,7 +211,7 @@ i { display: block; width: 100%; height: 100%; background: var(--g3); }
 .plain.wide { max-width: 1060px; } .homegrid { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 14px; align-items: start; } .homemain { display: grid; gap: 14px; min-width: 0; }
 .snap { position: sticky; top: calc(var(--nav-h) + 14px); display: grid; gap: 12px; } .snaptop { display: flex; gap: 12px; align-items: center; } .snaptop > div { display: grid; min-width: 0; } .snaptop small { overflow-wrap: anywhere; }
 .snapstats { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; } .snapstats li button, .snapstats li span { width: 100%; background: var(--g2); border: 0; border-radius: 12px; padding: .45rem .8rem; text-align: left; display: block; transition: background .15s; } .snapstats li button:hover { background: var(--g3); } .snapstats b { color: var(--yellow); }
-.snap h4 { margin: .4rem 0 0; font-size: 0.75rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); } .newp { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .newp button { background: none; border: 0; display: grid; justify-items: center; gap: 4px; text-align: center; transition: transform .18s var(--ease); } .newp button:hover { transform: translateY(-2px) rotate(-2deg); } .newp .av { border-radius: 14px; } .newp small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.snap h4 { margin: .4rem 0 0; font-size: 0.75rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); } .newp { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .newp :is(button, a) { background: none; border: 0; display: grid; justify-items: center; gap: 4px; text-align: center; transition: transform .18s var(--ease); } .newp :is(button, a):hover { transform: translateY(-2px) rotate(-2deg); } .newp .av { border-radius: 14px; } .newp small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .gb { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: start; } .gb p { margin: .15rem 0 0; } .gb .av { border-radius: 8px; }
 
 /* real-place search on the map */
@@ -230,7 +230,7 @@ i { display: block; width: 100%; height: 100%; background: var(--g3); }
 .primary, .customizer .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .tabs .on, .seg .on, .mapbar button.on, .sheet .tabs .on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); } .tabs .on .count { background: color-mix(in srgb, var(--on-accent) 22%, transparent); color: inherit; }
 .mapbar .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); } .filebtn:hover { border-color: var(--accent); } .ghost:hover { border-color: var(--accent); }
-.thumbs button.on { border-color: var(--accent); } .snapstats b { color: var(--accent); } .newp button:hover small { color: var(--accent); }
+.thumbs button.on { border-color: var(--accent); } .snapstats b { color: var(--accent); } .newp :is(button, a):hover small { color: var(--accent); }
 .bub.mine { background: var(--accent); color: var(--on-accent); } .bub.mine small { color: inherit; opacity: .65; } .crow2.on { border-color: var(--accent); }
 
 /* nav: logo left, links centred in a pill, account avatar right */
@@ -263,7 +263,7 @@ i { display: block; width: 100%; height: 100%; background: var(--g3); }
 /* ---------- v13 fixes ---------- */
 /* accent: exact fills; accent-coloured TEXT uses a readable variant; text on a fill always contrasts */
 .page .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); } .page .primary:hover { box-shadow: none; filter: brightness(.9); }
-.newp button:hover small { color: var(--accent-fg); } .dotb { background: var(--yellow); color: var(--on-notice); }
+.newp :is(button, a):hover small { color: var(--accent-fg); } .dotb { background: var(--yellow); color: var(--on-notice); }
 
 /* map: contain Leaflet's z-indexes so menus and the nav always sit above it; one aligned control row */
 .mapview { position: relative; z-index: 0; isolation: isolate; } .leaflet-box { z-index: 0; }
@@ -314,7 +314,7 @@ input[type=file]::file-selector-button { background: var(--accent); color: var(-
 @media (max-width: 700px) { .chat { grid-template-columns: 1fr; } .msgs { padding: 10px; } }
 
 /* ---------- v14: release polish ---------- */
-.ulink { background: none; border: 0; padding: 0; color: inherit; text-align: left; font: inherit; cursor: pointer; } .ulink:hover { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+.ulink { background: none; border: 0; padding: 0; color: inherit; text-align: left; font: inherit; cursor: pointer; } .ulink:hover { text-decoration: underline; text-decoration-color: currentColor; text-underline-offset: 3px; }
 .page .ulink { color: var(--link); }
 .tagline { margin: -.4rem 0 .4rem; } .okmsg { background: var(--green); color: var(--on-green); padding: .4rem .75rem; border-radius: 10px; font-size: 0.85em; margin: 0; } .legal { margin: 0; text-align: center; font-size: 0.85em; color: var(--muted); } .legal a, .agree a { color: var(--ink); }
 .agree { display: flex; gap: 8px; align-items: flex-start; font-size: 0.85em; color: var(--muted); } .agree input { margin-top: 3px; flex: none; }
@@ -322,10 +322,10 @@ input[type=file]::file-selector-button { background: var(--accent); color: var(-
 
 /* Top friends: small, spaced chips */
 .top { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 12px 10px; }
-.top button { background: color-mix(in srgb, var(--card) 70%, transparent); border: var(--bw) var(--bs) var(--border); border-radius: var(--r3); padding: 8px 4px 6px; gap: 5px; transition: transform .18s var(--ease), border-color .15s; }
-.top button:hover { transform: translateY(-2px); border-color: var(--accent); }
+.top :is(button, a) { background: color-mix(in srgb, var(--card) 70%, transparent); border: var(--bw) var(--bs) var(--border); border-radius: var(--r3); padding: 8px 4px 6px; gap: 5px; transition: transform .18s var(--ease), border-color .15s; }
+.top :is(button, a):hover { transform: translateY(-2px); border-color: var(--accent); }
 .top img, .top i { width: 52px; height: 52px; margin: 0 auto; aspect-ratio: 1; border-radius: var(--r3); object-fit: cover; }
-.top button span { font-size: 0.75em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.top :is(button, a) span { font-size: 0.75em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 @media (max-width: 700px) { .top { grid-template-columns: repeat(3, 1fr); } }
 
 /* ---------- v15: admin, verified badge, theme presets, legible small text on any theme ---------- */
@@ -427,7 +427,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   input, select, textarea, .customizer input, .customizer select, .customizer textarea { font-size: 16px; }
   .customizer .proprow label, .customizer label { font-size: 0.875rem; }
   /* no hover "lift" effects that stick after a tap */
-  .primary:hover, .plain .row:hover, .top button:hover, .newp button:hover, .preset:hover, .nav .more > .avbtn:hover { transform: none; }
+  .primary:hover, .plain .row:hover, .top :is(button, a):hover, .newp :is(button, a):hover, .preset:hover, .nav .more > .avbtn:hover { transform: none; }
 
   /* --- bottom tab bar: thumb-sized, safe-area aware --- */
   .nav { padding: 0 6px; background: #000e; }
@@ -494,7 +494,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .page .player { padding: 10px; }
   .gal { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .top { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .top button { padding: 8px 4px; min-height: 84px; }
+  .top :is(button, a) { padding: 8px 4px; min-height: 84px; }
   .gb { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
   .page .inline { flex-wrap: nowrap; } .page .inline input { min-width: 0; }
   .actions .primary, .actions .ghost { min-height: 46px; font-size: 0.9375rem; }

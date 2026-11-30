@@ -1,0 +1,17 @@
+/* Links to people, posts and hashtags inside the platform (ProfileLink / Link in router.jsx, Rich in shared.jsx, notification rows).
+   They are real <a href> links (new tab, copy address, long-press), but they do not shout: inside posts, comments and lists a link keeps the
+   text colour around it and is only a little bolder. It underlines when you point at it or tab to it. No accent colour on links in the app.
+   :where() keeps the reset at zero specificity, so every existing class (.who, .ulink, .mention, .likerow ...) can still change it. */
+:where(a.pl, a.ilink) { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+a.pl:focus-visible, a.ilink:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 6px; }
+.ilink { color: inherit; font-weight: 650; overflow-wrap: anywhere; }
+.ilink:hover, a.mention:hover, a.mention:focus-visible, .tag:hover, .tag:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+/* On a profile, links to people (top friends, wall names, friends) look like the text around them, not like links. Real links (the Links card) keep the page's link colour. */
+.page a.pl:not(.mention), .page a.ulink:not(.mention) { color: inherit; text-decoration: none; }
+
+/* A notification row: the stretched link underneath opens what happened, the picture and the name on top open the person. */
+.nrow { position: relative; cursor: pointer; }
+.nrowgo { position: absolute; inset: 0; z-index: 0; border-radius: inherit; }
+.nrowgo:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.nrow > .nav2, .nrow .nwho { position: relative; z-index: 1; }
+.nrow .nwho:hover b, .nrow .nwho:focus-visible b { text-decoration: underline; text-underline-offset: 2px; }

@@ -91,7 +91,7 @@ input[type=file]::file-selector-button { border-radius: var(--rad-s); }
 .stats3 button, .stats3 span, .snapstats li button, .snapstats li span { border-radius: var(--rad-m); background: var(--g2); }
 .stats3 b { font-weight: 850; }
 .newp .av { border-radius: var(--rad-m); }
-.newp button:hover { transform: none; }
+.newp :is(button, a):hover { transform: none; }
 
 /* ---------- posts, events, comments ---------- */
 .who b { font-weight: 800; }

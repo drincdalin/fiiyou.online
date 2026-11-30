@@ -25,18 +25,19 @@ const Customizer = lazy(() => import('./Customizer.jsx'));
 const ContentView = lazy(() => import('./ContentView.jsx'));   // "Your posts", at /settings/content
 const MapView = lazy(() => import('./MapView.jsx'));   // brings Leaflet with it, so it is only downloaded when the map is opened
 import { ask } from './dialog.jsx';
-import { usePath, parseRoute, navigate, isReserved } from './router.jsx';
+import { usePath, parseRoute, navigate, isReserved, ProfileLink } from './router.jsx';
 const SearchView = lazy(() => import('./SearchView.jsx'));
 const AdminView = lazy(() => import('./Admin.jsx'));   // only admins ever open it
 const ShareSheet = lazy(() => import('./ShareSheet.jsx'));
 const InviteModal = lazy(() => import('./InviteModal.jsx'));
 import NotificationsView, { NotificationList, useNotifCount } from './Notifications.jsx';
 import SettingsView from './SettingsView.jsx';
+import { FeedTunerSync } from './FeedTuner.jsx';
 import { PasswordMeter } from './PasswordMeter.jsx';
 import Captcha, { CAPTCHA_ON } from './Captcha.jsx';
 import { registerSW, forgetDevice, syncPush, listenForOpen, clearDeliveredNotifications } from './push.js';
 import GithubActivity from './GithubActivity.jsx';
-import { Bell, CaretRight, Eye, EyeSlash, Check, GearSix, Heart, ListChecks, MagnifyingGlass, PencilSimple, ShareNetwork, SignOut, Trash, UserPlus, EnvelopeSimple, Flag, Gavel, Prohibit } from '@phosphor-icons/react';
+import { Bell, CaretRight, Eye, EyeSlash, Check, GearSix, Heart, ListChecks, MagnifyingGlass, PencilSimple, ShareNetwork, SignOut, Trash, UserPlus, EnvelopeSimple, Flag, Gavel, Prohibit, MagicWand } from '@phosphor-icons/react';
 
 const BASE = import.meta.env.BASE_URL;
 /** A signed-in session whose email is not confirmed is never treated as an account (the profile does not exist until confirmation, see 0043). */
@@ -155,8 +156,8 @@ function Guestbook({ profileId, go, own, meName, notify }) {
       <button className="primary" disabled={!body.trim()}>Send</button></form>
     {err && <p className="err">{err}</p>}
     {!rows.length && !err && <p className="muted">No messages yet. Say something.</p>}
-    {rows.map((r) => (<div className="msg gb" key={r.id}><button className="who" onClick={() => go('profile', r.author.username)} aria-label="Open profile"><Avatar src={img[r.author.avatar_path]} size={38} /></button>
-      <div><button className="ulink" onClick={() => go('profile', r.author.username)}><b>{r.author.display_name}</b> <span className="muted">@{r.author.username}</span></button><p><Rich text={r.body} onUser={(u) => go('profile', u)} /></p></div>
+    {rows.map((r) => (<div className="msg gb" key={r.id}><ProfileLink username={r.author.username} className="who" aria-label="Open profile"><Avatar src={img[r.author.avatar_path]} size={38} /></ProfileLink>
+      <div><ProfileLink username={r.author.username} className="ulink"><b>{r.author.display_name}</b> <span className="muted">@{r.author.username}</span></ProfileLink><p><Rich text={r.body} onUser={(u) => go('profile', u)} /></p></div>
       {(() => { const mine = r.author.username === meName; const canDel = own || mine;
         return (<span className="gbacts">
           {canDel && <button className="ghost sm danger" aria-label="Delete message" onClick={() => wall.deleteWallComment(r.id).then(() => { notify('Message deleted'); load(); }).catch((e) => notify(e.message || 'Could not delete', 'err'))}><Trash size={14} weight="bold" aria-hidden="true" /></button>}
@@ -183,8 +184,8 @@ function CardView({ c, d, img, go, openPhoto, own, meName, notify, children, phC
         ? c.content.friends.map((id) => (d.friendProfiles || []).find((f) => f.id === id)).filter(Boolean)
         : d.topFriends;
       return list.length ? <div className="top">{list.map((f) => (
-        <button key={f.id} className="ghost" onClick={() => go('profile', f.username)}>
-          {f.avatar_path && img[f.avatar_path] ? <img src={img[f.avatar_path]} alt="" /> : <i />}<span>{f.display_name}</span></button>))}</div>
+        <ProfileLink username={f.username} key={f.id} className="ghost">
+          {f.avatar_path && img[f.avatar_path] ? <img src={img[f.avatar_path]} alt="" /> : <i />}<span>{f.display_name}</span></ProfileLink>))}</div>
         : <p className="muted">No top friends yet.</p>;
     },
     guestbook: () => <Guestbook profileId={d.profile.id} go={go} own={own} meName={meName} notify={notify} />,
@@ -252,7 +253,11 @@ function Sticker({ c, m, unit, edge, getRoot, src, edit, selected, onSelect, onC
 const makeDraft = (d) => { const profile = d.profile; return { theme: { ...profile.theme }, origBg: profile.theme.bg_image, origFont: profile.theme.font_file, cards: d.cards.map((c) => ({ ...c })), top: d.topFriends.map((f) => f.id), origMusic: profile.music || {}, css: profile.custom_css || [],
   fields: { display_name: profile.display_name, headline: profile.headline, locality_id: profile.locality_id, wall_policy: profile.wall_policy, show_on_map: profile.show_on_map, music: profile.music || {} } }; };
 
-function ProfileView({ username, go, notify, refreshMe, meName, autoEdit }) {
+/** Set by the Remix button, consumed when the editor opens: the remixed look is only a draft until Save changes. */
+let pendingRemix = null;
+const remixDraft = (d, r) => { const base = makeDraft(d); return { ...base, theme: { ...r.theme }, css: r.css, remixPhoneTheme: r.phone, remixBase: JSON.stringify(base) }; };
+
+function ProfileView({ username, go, notify, refreshMe, meName, autoEdit, staffRole }) {
   const [d, setD] = useState(null); const [draft, setDraft] = useState(null); const [sel, setSel] = useState(null); const [colW, setColW] = useState(920); const [avW, setAvW] = useState(190); const cardsRef = useRef(); const avRef = useRef();
   const [collapsed, setCollapsed] = useState(false); const [lb, setLb] = useState(null); const [rep, setRep] = useState(false); const frame = useRef(); const pageRef = useRef(); const [sharing, setSharing] = useState(false); const [shareData, setShareData] = useState(null); const [likers, setLikers] = useState(null);
   const [loadErr, setLoadErr] = useState(null); const [missing, setMissing] = useState(false);   // missing = no such profile (or hidden from you)
@@ -316,10 +321,14 @@ function ProfileView({ username, go, notify, refreshMe, meName, autoEdit }) {
       if (ok.size) setD((x) => ({ ...x, cards: x.cards.map((c) => (ok.has(c.id) ? { ...c, ...ok.get(c.id) } : c)) })); }, 1500);
     return () => clearTimeout(t);
   }, [d]);   // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!previewDoc && autoEdit && d && d.relationship.status === 'self' && !draft) { setCollapsed(false); setDraft(makeDraft(d)); navigate(`/${meName.toLowerCase()}`, { replace: true }); } }, [d, autoEdit, previewDoc]);   // "Edit my profile" on Home opens the editor straight away
+  useEffect(() => { if (!previewDoc && autoEdit && d && d.relationship.status === 'self' && !draft) { setCollapsed(false); setDraft(pendingRemix ? remixDraft(d, pendingRemix) : makeDraft(d)); pendingRemix = null; navigate(`/${meName.toLowerCase()}`, { replace: true }); } }, [d, autoEdit, previewDoc]);   // "Edit my profile" on Home opens the editor straight away
   if (missing) return <div className="plain view"><p className="empty">This profile does not exist, or it is not available to you.</p></div>;
   if (!d) return loadErr ? <ErrorState error={loadErr} onRetry={() => { setLoadErr(null); return load(); }} title="Could not load this profile" /> : <Boot />;
   const { profile, relationship: rel } = d; const own = rel.status === 'self';
+  const remix = async () => { if (own || previewDoc) return;
+    if (!(await ask({ title: 'Remix this profile?', message: `Your editor will open with ${name}'s theme and layout applied. Nothing changes until you press Save changes. Your bio, links, handle and avatar stay yours.`, confirmLabel: 'Remix' }))) return;
+    pendingRemix = { theme: profile.theme, css: profile.custom_css || [], phone: profile.phone_theme || {} };
+    go('profile', meName, null, true); };
   const startEdit = () => { if (previewDoc) return; setCollapsed(false); setDraft(makeDraft(d)); };   // a preview page never opens the editor
   const patch = (id, p) => setDraft((x) => ({ ...x, cards: x.cards.map((c) => (c.id === id ? { ...c, ...p } : c)) }));
   const patchSticker = (id, p) => setDraft((x) => ({ ...x, cards: x.cards.map((c) => (c.id === id ? { ...c, ...withModel(c, x.theme, p) } : c)) }));
@@ -380,7 +389,7 @@ function ProfileView({ username, go, notify, refreshMe, meName, autoEdit }) {
       const stickers = shown.filter((c) => c.type === 'sticker' && c.visible).map((c) => { const m = stickerModel(c, theme); return { src: img[c.content.images?.[0]], card: m.card, v: m.v, x: m.x, y: m.y, w: m.w, h: m.h, rotation: c.rotation || 0, z: c.z || 0 }; });
       const gb = await wall.listWall(profile.id).catch(() => []);          // always loaded: the "Left on my wall" card needs it even if the guestbook card is hidden
       setShareData({
-        slug: profile.username,
+        slug: profile.username, shareOther: !own,
         profile: { username: profile.username, display_name: name, headline, locality: profile.locality?.name, verified: !!profile.is_official, friends: d.friendCount, views: d.views },
         theme, fontFamily, customCss: profile.custom_css || [], avatarSrc: img[profile.avatar_path], bgSrc: img[theme.bg_image],   // customCss = the saved Fine-tune rules, drawn on every share image
         music: (music.title || music.artist) ? { title: music.title, artist: music.artist, coverSrc: img[music.cover] } : null,
@@ -416,7 +425,8 @@ function ProfileView({ username, go, notify, refreshMe, meName, autoEdit }) {
           <div className="avatar" ref={avRef} data-cid="avatar">{img[profile.avatar_path] ? <img src={img[profile.avatar_path]} alt="" /> : <i />}{stickersOn('avatar')}</div>
           <div className="nameplate" data-cid="nameplate"><h1>{name}{profile.is_official && <Verified />}</h1><ProfileBadges badges={d.badges || []} /><small>@{profile.username}{profile.locality ? ` · ${profile.locality.name}` : ''}</small>
             <div className="pstats"><small className="views">{d.friendCount} friend{d.friendCount === 1 ? '' : 's'} · {d.views} view{d.views === 1 ? '' : 's'}</small>
-              {(!own || likeCount > 0) && <button type="button" className={`plike-stat${liked ? ' on' : ''}${likePop ? ' pop' : ''}`} aria-label={own ? 'See who liked your profile' : liked ? 'Unlike this profile' : 'Like this profile'} aria-pressed={own ? undefined : liked} title={own ? 'See who liked your profile' : liked ? 'Unlike this profile' : 'Like this profile'} onClick={own ? () => setProfileLikers(true) : likeProfile}><Heart size={13} weight={liked ? 'fill' : 'bold'} aria-hidden="true" /><b>{likeCount}</b><span>{own ? (likeCount === 1 ? 'like' : 'likes') : (liked ? 'liked' : 'like')}</span></button>}</div>{headline && theme.layout === 'single' && <p className="headline in">{headline}</p>}{stickersOn('nameplate')}</div>
+              {(!own || likeCount > 0) && <button type="button" className={`plike-stat${liked ? ' on' : ''}${likePop ? ' pop' : ''}`} aria-label={own ? 'See who liked your profile' : liked ? 'Unlike this profile' : 'Like this profile'} aria-pressed={own ? undefined : liked} title={own ? 'See who liked your profile' : liked ? 'Unlike this profile' : 'Like this profile'} onClick={own ? () => setProfileLikers(true) : likeProfile}><Heart size={13} weight={liked ? 'fill' : 'bold'} aria-hidden="true" /><b>{likeCount}</b><span>{own ? (likeCount === 1 ? 'like' : 'likes') : (liked ? 'liked' : 'like')}</span></button>}
+              {!own && !draft && <button type="button" className="plike-stat remix" title="Remix: try this profile's look on yours" aria-label="Remix this profile's look" onClick={remix}><MagicWand size={13} weight="bold" aria-hidden="true" /><span>Remix</span></button>}</div>{headline && theme.layout === 'single' && <p className="headline in">{headline}</p>}{stickersOn('nameplate')}</div>
           {headline && theme.layout !== 'single' && <p className="headline">{headline}</p>}
           {music.url && <Player key={music.url} src={music.url} title={music.title} artist={music.artist} cover={img[music.cover]} cid="player">{stickersOn('player')}</Player>}
           {own ? (!draft ? <div className="acw own" data-cid="actions"><button className="primary wide" onClick={startEdit}><PencilSimple size={18} weight="bold" aria-hidden="true" />Customize profile</button><button className="ghost wide" aria-busy={sharing || undefined} onClick={() => !sharing && openShare()}><ShareNetwork size={18} weight="bold" aria-hidden="true" />Share profile</button><button className="ghost wide" onClick={() => go('content')}><ListChecks size={18} weight="bold" aria-hidden="true" />Your posts</button>{stickersOn('actions')}</div>
@@ -426,6 +436,7 @@ function ProfileView({ username, go, notify, refreshMe, meName, autoEdit }) {
               <button className="primary" onClick={() => go('messages', null, profile.id)}>Message</button>
               <button className="ghost" title="Click to remove this friend" onClick={async () => (await ask({ title: 'Remove this friend?', message: `${name} will be removed from your friends.`, confirmLabel: 'Remove', danger: true })) && act(friendBtn[1], friendBtn[2])}><Check size={16} weight="bold" aria-hidden="true" />{friendBtn[0]}</button></div>
               : friendBtn && <button className="primary wide" onClick={() => act(friendBtn[1], friendBtn[2])}>{friendBtn[0]}</button>}
+            {staffRole === 'admin' && <button className="ghost wide" aria-busy={sharing || undefined} onClick={() => !sharing && openShare()}><ShareNetwork size={18} weight="bold" aria-hidden="true" />Share profile</button>}
             <div className="safe">
               <button className="link" onClick={() => setRep(true)}>Report</button><span aria-hidden="true">·</span>
               <button className="link" onClick={async () => (await ask({ title: 'Block this person?', message: `${name} will no longer be able to interact with you.`, confirmLabel: 'Block', danger: true })) && safety.blockUser(profile.id).then(() => go('people')).catch((e) => notify(e.message || 'Could not block', 'err'))}>Block</button></div></div>{stickersOn('actions')}</div>}
@@ -448,7 +459,7 @@ function ProfileView({ username, go, notify, refreshMe, meName, autoEdit }) {
 }
 
 /** URL path -> which view to show.
- *  /  home | /map | /people | /admin | /chat | /chat/<peerId> | /post/<postId>
+ *  /  home | /map | /people | /admin | /chat | /chat/<peerId> | /post/<postId> | /settings | /settings/content | /settings/tuner
  *  /<username>  profile (yours or anyone's) | /<username>/edit  your profile with the editor open
  *  /me, /me/edit and /u/<username> are old links: they are accepted and rewritten to /<username>. */
 function toRoute(path) {
@@ -457,14 +468,14 @@ function toRoute(path) {
   switch (r.page) {
     case 'map': case 'people': case 'admin': return { v: r.page };
     case 'notifications': return { v: r.page };
-    case 'settings': return { v: first === 'content' ? 'content' : 'settings' };
+    case 'settings': return first === 'content' ? { v: 'content' } : first === 'tuner' || first === 'diy' ? { v: 'settings', tab: 'tuner' } : { v: 'settings' };   // /settings/tuner = Settings on the Feed Tuner tab (/settings/diy, the old address, still lands there)
     case 'search': return { v: 'search', q: new URLSearchParams(location.search).get('q') || '' };
     case 'tag': return { v: 'search', tag: first ? dec(first).toLowerCase().replace(/[^\p{L}\p{N}_]/gu, '').slice(0, 32) : '' };
     case 'chat': return { v: 'messages', peer: first };
     case 'post': return first ? { v: 'post', id: dec(first) } : { v: 'home' };
     case 'me': return { v: 'profile', legacyMe: true, edit: first === 'edit' };
     case 'u': return first ? { v: 'profile', username: dec(first).toLowerCase() } : { v: 'home' };
-    case 'profile': return { v: 'profile', username: r.username.toLowerCase(), edit: first === 'edit' };
+    case 'profile': return { v: 'profile', username: r.username.replace(/^@/, '').toLowerCase(), edit: first === 'edit' };   // /@dalin works like /dalin
     default: return { v: 'home' };
   }
 }
@@ -567,7 +578,7 @@ export default function App() {
       : v === 'post' ? `/post/${encodeURIComponent(username)}`
       : v === 'tag' ? `/tag/${encodeURIComponent(username)}`
       : v === 'search' ? (username ? `/search?q=${encodeURIComponent(username)}` : '/search')
-      : v === 'home' ? '/' : v === 'content' ? '/settings/content' : `/${v}`;
+      : v === 'home' ? '/' : v === 'content' ? '/settings/content' : v === 'tuner' ? '/settings/tuner' : `/${v}`;   // go('tuner') = the Feed Tuner
     setMenu(false); navigate(to); };
   const top = (v) => { if (active(v) && !(v === 'profile' && route.edit)) { window.scrollTo({ top: 0, behavior: 'smooth' }); if (v === 'home') window.dispatchEvent(new Event('fiiyou:refresh')); } else go(v); };   // pressing the page you are on = back to the top (and a fresh feed on Home)
   const NAV = [['home', 'Home'], ['profile', 'Me'], ['map', 'Map'], ['messages', 'Chat'], ['people', 'People'], ...(staffRole ? [['admin', staffRole === 'admin' ? 'Admin' : 'Mod']] : [])];
@@ -589,11 +600,11 @@ export default function App() {
             <header className="mcardhead"><h2 id="mn-h">Notifications</h2></header>
             <NotificationList go={go} notify={notify} tick={nTick} onRead={setNCount} limit={4} />
           </section>
-          <button type="button" className="mcard mprof" onClick={() => go('profile')}>
+          <ProfileLink username={me.username} className="mcard mprof" onNavigate={() => setMenu(false)}>
             <Avatar src={myImg[me.avatar_path]} size={44} name={me.display_name || me.username} />
             <span className="mprofn"><b>{me.display_name || me.username}</b><small>@{me.username}</small></span>
             <CaretRight size={16} weight="bold" aria-hidden="true" />
-          </button>
+          </ProfileLink>
           <div className="mcard mact">
             <button type="button" onClick={() => { setMenu(false); setInviteOpen(true); }}><UserPlus size={20} weight="bold" aria-hidden="true" />Invite friends</button>
             <button type="button" onClick={() => go('settings')}><GearSix size={20} weight="bold" aria-hidden="true" />Settings</button>
@@ -609,13 +620,14 @@ export default function App() {
     {route.v === 'admin' && staffRole && <Suspense fallback={<Boot />}><AdminView go={go} notify={notify} role={staffRole} /></Suspense>}
     {route.v === 'search' && <Suspense fallback={<Boot />}><SearchView key={`${route.tag || ''}|${route.q || ''}`} me={me} go={go} notify={notify} initialQuery={route.q || ''} initialTag={route.tag || ''} /></Suspense>}
     {route.v === 'notifications' && <NotificationsView go={go} notify={notify} tick={nTick} onRead={setNCount} />}
-    {route.v === 'settings' && <SettingsView notify={notify} go={go} />}
+    {route.v === 'settings' && <SettingsView me={me} notify={notify} go={go} tab={route.tab} />}
     {route.v === 'content' && <Suspense fallback={<Boot />}><ContentView me={me} go={go} notify={notify} /></Suspense>}
     {route.v === 'people' && <PeopleView me={me} go={go} notify={notify} onInvite={() => setInviteOpen(true)} />}
     {route.v === 'post' && <PostView key={route.id} id={route.id} me={me} go={go} notify={notify} />}
-    {route.v === 'profile' && <ProfileView key={route.username || me.username} username={route.username || me.username} go={go} notify={notify} refreshMe={refreshMe} meName={me.username} autoEdit={!!route.edit} />}
+    {route.v === 'profile' && <ProfileView key={route.username || me.username} username={route.username || me.username} go={go} notify={notify} refreshMe={refreshMe} meName={me.username} autoEdit={!!route.edit} staffRole={staffRole} />}
     </main>
     {inviteOpen && <Suspense fallback={null}><InviteModal me={me} onClose={() => setInviteOpen(false)} notify={notify} /></Suspense>}
+    <FeedTunerSync userId={me.id} />   {/* keeps the account's feed choices in step across devices; draws nothing */}
     {toast && <button type="button" className={`toast ${toast.type}`} role={toast.type === 'err' ? 'alert' : 'status'} title="Dismiss" onClick={() => setToast(null)} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>{toast.msg}</button>}
   </div>);
 }
