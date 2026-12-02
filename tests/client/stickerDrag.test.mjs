@@ -1,68 +1,102 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { UNITS, DRAG_THRESHOLD, clientXToUnits, unitsToClientX, clampUnits, dragIntent } from '../../src/lib/stickerDrag.js';
+import { DRAG_THRESHOLD, KEY_STEP, KEY_STEP_BIG, KEY_RESIZE, clientToPct, pctToClient, clampPct, movePct, resizeW, keyMove, keyResize, dragIntent } from '../../src/lib/stickerDrag.js';
 
-// A card anchor at each phone width the app supports: 1 unit = width / 1000 px.
-const WIDTHS = [320, 360, 414];
+// The phone page widths the app really has (390px is the customizer's preview frame).
+const WIDTHS = [320, 360, 390, 414];
+const PAGE = 360;
 
-test('unit mapping is the same fraction of the anchor at 320, 360 and 414px', () => {
+test('px <-> % of the page is the same fraction at 320, 360, 390 and 414px', () => {
   for (const w of WIDTHS) {
-    assert.equal(clientXToUnits(w / 2, 0, w), 500, `${w}px: the middle is 500 units`);
-    assert.equal(clientXToUnits(0, 0, w), 0, `${w}px: the left edge is 0 units`);
-    assert.equal(clientXToUnits(w, 0, w), UNITS, `${w}px: the right edge is 1000 units`);
-    assert.equal(clientXToUnits(w / 4, 0, w), 250, `${w}px: a quarter across is 250 units`);
-    // the same finger position is the same unit value on every width (the whole point of units)
-    assert.ok(Math.abs(clientXToUnits(w * 0.3, 0, w) - 300) < 1e-9);
+    assert.equal(clientToPct(w / 2, 0, w), 50, `${w}px: the middle is 50%`);
+    assert.equal(clientToPct(0, 0, w), 0, `${w}px: the left edge is 0%`);
+    assert.equal(clientToPct(w, 0, w), 100, `${w}px: the right edge is 100%`);
+    assert.equal(pctToClient(50, 0, w), w / 2, `${w}px: 50% is the middle`);
   }
 });
 
-test('unit mapping measures from the anchor, not from the window', () => {
-  // the card starts 24px from the viewport edge on a 360px phone: the padding box is what x counts from
-  const left = 24, w = 312;
-  assert.equal(clientXToUnits(left, left, w), 0);
-  assert.equal(clientXToUnits(left + w / 2, left, w), 500);
-  assert.equal(unitsToClientX(500, left, w), left + w / 2);
+test('px <-> % measures from the page box, not from the window', () => {
+  const left = 12, w = 336;                       // the frame's padding box, 12px in from the screen edge
+  assert.equal(clientToPct(left, left, w), 0);
+  assert.equal(clientToPct(left + w / 2, left, w), 50);
+  assert.equal(pctToClient(50, left, w), left + w / 2);
 });
 
-test('units -> px -> units round-trips at every phone width (and outside the anchor)', () => {
+test('% -> px -> % round-trips at every phone width', () => {
   for (const w of WIDTHS) {
-    for (const u of [-250, -50, 0, 137, 500, 1000, 1200]) {
-      const px = unitsToClientX(u, 24, w);
-      assert.ok(Math.abs(clientXToUnits(px, 24, w) - u) < 1e-9, `${u} units at ${w}px`);
+    for (const p of [0, 12.5, 33.33, 50, 76, 100]) {
+      assert.ok(Math.abs(clientToPct(pctToClient(p, 8, w), 8, w) - p) < 1e-9, `${p}% at ${w}px`);
     }
   }
 });
 
-test('clamping stops the sticker at both edges, keeping a quarter of it on the anchor', () => {
-  // a 200-unit sticker on a full-width (1000-unit) anchor: the CSS clamp is -25%..(100% - 75%) = -50..850
-  assert.equal(clampUnits(-5000, 200, 0, 1000), -50, 'dragged far left: stops with 50 units showing');
-  assert.equal(clampUnits(5000, 200, 0, 1000), 850, 'dragged far right: stops with 50 units showing');
-  assert.equal(clampUnits(-50, 200, 0, 1000), -50);
-  assert.equal(clampUnits(850, 200, 0, 1000), 850);
-  assert.equal(clampUnits(300, 200, 0, 1000), 300, 'inside the range it is untouched');
-  assert.equal(clampUnits(300.4, 200, 0, 1000), 300, 'x is saved as a whole unit');
-  // a sticker as wide as its anchor: it may hang a quarter out on either side, no further
-  assert.equal(clampUnits(-900, 1000, 0, 1000), -250);
-  assert.equal(clampUnits(900, 1000, 0, 1000), 250);
-  // a narrow sidebar anchor (the avatar, ~96px = 1000 units) with a 40-unit sticker: -10..970
-  assert.equal(clampUnits(-10, 40, 0, 1000), -10);
-  assert.equal(clampUnits(5000, 40, 0, 1000), 970);
-  // minU > maxU (nonsense range) still yields a usable value instead of NaN
-  assert.equal(clampUnits(50, 40, 100, 0), 50);
-  assert.ok(Number.isFinite(clampUnits(NaN, 40, 0, 1000)));
+test('a page with no size yet yields 0, never NaN', () => {
+  assert.equal(clientToPct(10, 0, 0), 0);
+  assert.equal(pctToClient(50, 0, -1), 0);
+  assert.equal(pctToClient(NaN, 5, 100), 5);
 });
 
-test('a sticker saved outside the range keeps its place; a drag never teleports it', () => {
-  // pinned to the avatar with x = 2000 units (hanging far out to the right, which the model allows)
-  assert.equal(clampUnits(2000, 200, 0, 1000, 2000), 2000, 'grabbed and not yet moved: still where it was');
-  assert.equal(clampUnits(2010, 200, 0, 1000, 2000), 2000, 'it cannot be pushed further out');
-  assert.equal(clampUnits(0, 200, 0, 1000, 2000), 0, 'and dragged all the way back in');
-  // saved further left than the clamp allows
-  assert.equal(clampUnits(-800, 200, 0, 1000, -800), -800);
-  assert.equal(clampUnits(-900, 200, 0, 1000, -800), -800);
-  assert.equal(clampUnits(400, 200, 0, 1000, -800), 400);
-  // a normal sticker inside the range is clamped exactly as before
-  assert.equal(clampUnits(5000, 200, 0, 1000, 300), 850);
-  assert.equal(clampUnits(-5000, 200, 0, 1000, 300), -50);
+test('clampPct keeps a value on the page', () => {
+  assert.equal(clampPct(50), 50);
+  assert.equal(clampPct(-20), 0);
+  assert.equal(clampPct(140), 100);
+  assert.equal(clampPct('x'), 0);
+  assert.equal(clampPct(9, 4, 60), 9);
+  assert.equal(clampPct(2, 4, 60), 4);
+  assert.equal(clampPct(99, 4, 60), 60);
+});
+
+test('a drag moves the centre by the travel, as a share of the page, and keeps it on the page', () => {
+  // 36px to the right on a 360px page = 10% of the page
+  assert.deepEqual(movePct({ x: 50, y: 50 }, 36, 0, PAGE, PAGE), { x: 60, y: 50 });
+  assert.deepEqual(movePct({ x: 50, y: 50 }, -36, 0, PAGE, PAGE), { x: 40, y: 50 });
+  assert.deepEqual(movePct({ x: 50, y: 50 }, 0, 36, PAGE, PAGE), { x: 50, y: 60 });
+  // the same finger travel is the same % on every phone width
+  for (const w of WIDTHS) assert.equal(movePct({ x: 50, y: 50 }, w / 10, 0, w, w).x, 60);
+  // the centre stops at the page edges: a sticker never leaves the page
+  assert.deepEqual(movePct({ x: 98, y: 2 }, 500, -500, PAGE, PAGE), { x: 100, y: 0 });
+  assert.deepEqual(movePct({ x: 10, y: 10 }, 1, 1, 300, 300), { x: 10.33, y: 10.33 });   // 2 decimals, like a saved value
+  assert.ok(Number.isFinite(movePct({}, 5, 5, 0, 0).x), 'a page with no size is not NaN');
+});
+
+test('the corner grip resizes the width, clamped to 4%..60% of the page', () => {
+  // 36px right on a 360px page = +10%
+  assert.equal(resizeW(15, 36, { pageW: PAGE }), 25);
+  assert.equal(resizeW(15, -36, { pageW: PAGE }), 5);
+  assert.equal(resizeW(50, 500, { pageW: PAGE }), 60, 'stops at 60% however far it is dragged');
+  assert.equal(resizeW(5, -500, { pageW: PAGE }), 4, 'stops at 4%');
+  assert.equal(resizeW(15, 0, { pageW: PAGE }), 15, 'a grip that is pressed but not moved changes nothing');
+});
+
+test('Shift-resize scales with the distance from the centre, so the shape grows evenly', () => {
+  // twice as far from the centre = twice the width
+  assert.equal(resizeW(15, 0, { startDist: 40, dist: 80, pageW: PAGE, shift: true }), 30);
+  assert.equal(resizeW(20, 0, { startDist: 50, dist: 25, pageW: PAGE, shift: true }), 10);
+  assert.equal(resizeW(15, 0, { startDist: 0, dist: 80, pageW: PAGE, shift: true }), 15, 'no start distance: no resize, not NaN');
+  assert.equal(resizeW(50, 0, { startDist: 10, dist: 100, pageW: PAGE, shift: true }), 60, 'still clamped');
+});
+
+test('arrow keys move 1% of the page, Shift 5%', () => {
+  assert.equal(KEY_STEP, 1);
+  assert.equal(KEY_STEP_BIG, 5);
+  assert.deepEqual(keyMove({ x: 50, y: 50 }, 'ArrowRight'), { x: 51, y: 50 });
+  assert.deepEqual(keyMove({ x: 50, y: 50 }, 'ArrowLeft'), { x: 49, y: 50 });
+  assert.deepEqual(keyMove({ x: 50, y: 50 }, 'ArrowDown'), { x: 50, y: 51 });
+  assert.deepEqual(keyMove({ x: 50, y: 50 }, 'ArrowUp'), { x: 50, y: 49 });
+  assert.deepEqual(keyMove({ x: 50, y: 50 }, 'ArrowRight', true), { x: 55, y: 50 });
+  assert.deepEqual(keyMove({ x: 50, y: 50 }, 'ArrowUp', true), { x: 50, y: 45 });
+  assert.deepEqual(keyMove({ x: 99, y: 1 }, 'ArrowRight'), { x: 100, y: 1 }, 'stops at the page edge');
+  assert.deepEqual(keyMove({ x: 2, y: 99 }, 'ArrowDown', true), { x: 2, y: 100 });
+  assert.equal(keyMove({ x: 50, y: 50 }, 'Enter'), null, 'every other key is left to the page');
+});
+
+test('+ and - resize 5% of the page, clamped', () => {
+  assert.equal(KEY_RESIZE, 5);
+  assert.equal(keyResize(15, 1), 20);
+  assert.equal(keyResize(15, -1), 10);
+  assert.equal(keyResize(58, 1), 60);
+  assert.equal(keyResize(6, -1), 4);
+  assert.equal(keyResize(60, 1), 60);
+  assert.equal(keyResize(4, -1), 4);
 });
 
 test('tap and drag are separated by an 8px threshold', () => {
@@ -72,20 +106,19 @@ test('tap and drag are separated by an 8px threshold', () => {
   assert.equal(dragIntent(7.9, 0), 'tap');
   assert.equal(dragIntent(8, 0), 'drag');            // the threshold itself commits
   assert.equal(dragIntent(-9, 4), 'drag');           // mostly horizontal
-  assert.equal(dragIntent(-8, -8), 'drag');          // dead even: horizontal wins, so it never steals a scroll
   assert.equal(dragIntent(2, 2, { threshold: 2 }), 'drag');
 });
 
-test('a mostly vertical touch is a page scroll, never a sticker drag', () => {
+test('on a phone a mostly vertical touch moves the sticker; with allowVertical false it is a page scroll', () => {
   assert.equal(dragIntent(1, 12), 'scroll');
   assert.equal(dragIntent(0, 40), 'scroll');
-  assert.equal(dragIntent(-6, 20), 'scroll');
-  assert.equal(dragIntent(0, 12, { allowVertical: true }), 'drag');   // a mouse, with no page to pan
+  assert.equal(dragIntent(1, 12, { allowVertical: true }), 'drag');   // the phone page: both axes move the sticker
+  assert.equal(dragIntent(0, 40, { allowVertical: true }), 'drag');
 });
 
 test('a tap never reports a move: every sub-threshold gesture is a tap, in any direction', () => {
   for (const [dx, dy] of [[0, 0], [1, 1], [3, -4], [-5, 3], [7.99, 0], [0, -7.99], [-5, -5]]) {
     assert.equal(dragIntent(dx, dy), 'tap', `(${dx}, ${dy})`);
-    assert.equal(dragIntent(dx, dy, { allowVertical: true }), 'tap', `(${dx}, ${dy}) with a mouse`);
+    assert.equal(dragIntent(dx, dy, { allowVertical: true }), 'tap', `(${dx}, ${dy}) with allowVertical`);
   }
 });

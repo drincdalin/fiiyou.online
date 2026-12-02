@@ -36,7 +36,7 @@ button, .navlinks, .tabs { -webkit-user-select: none; user-select: none; }
 .sronly { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .appmain { display: contents; }   /* the <main> landmark takes no space of its own, so no page layout changes */
 .appmain:focus { outline: none; }
-.skip { position: fixed; top: 8px; left: 8px; z-index: 2000; transform: translateY(-200%); padding: .6rem 1rem; border-radius: 10px; border: 2px solid var(--accent-fg, #fff); background: var(--g0, #000); color: var(--ink, #fff); font: inherit; font-weight: 700; }
+.skip { position: fixed; top: 8px; left: 8px; z-index: 2000; transform: translateY(-200%); padding: .6rem 1rem; border-radius: 10px; border: var(--bd) solid var(--accent-fg, #fff); background: var(--g0, #000); color: var(--ink, #fff); font: inherit; font-weight: 700; }
 .skip:focus { transform: none; }
 .tabs > .tabsin { display: flex; gap: inherit; flex-wrap: wrap; min-width: 0; }
 @media (max-width: 700px) { .homemain > .tabs > .tabsin { flex: 1 1 100%; } .homemain > .tabs > .tabsin button { flex: 1 1 auto; } }
@@ -50,7 +50,7 @@ html, body { overscroll-behavior-y: none; }   /* the browser's pull-down-to-relo
 
 /* ---------- double-tap heart, right-click menu ---------- */
 .pmain { position: relative; }
-.pburst { position: absolute; left: 50%; top: 40%; margin: -44px 0 0 -44px; z-index: 5; color: var(--pink, #ff4d6d); pointer-events: none; filter: drop-shadow(0 6px 18px rgba(0, 0, 0, .5)); animation: heartburst .8s ease-out forwards; }
+.pburst { position: absolute; left: 50%; top: 40%; margin: -44px 0 0 -44px; z-index: 5; color: var(--pink, #ff4d6d); pointer-events: none; filter: drop-shadow(0 6px 18px rgba(0, 0, 0, .5)); opacity: 0; }   /* no burst: the heart and the count change state instantly, nothing flies across the post */
 .pctx { position: fixed; z-index: 1200; min-width: 200px; padding: 6px; display: grid; gap: 2px; border-radius: 14px; border: 1px solid var(--t-border, var(--g3)); background: var(--t-card, var(--g1)); box-shadow: 0 16px 40px -12px rgba(0, 0, 0, .7); }
 .pctx button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; box-shadow: none; color: var(--t-text, var(--ink)); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .pctx button:hover, .pctx button:focus-visible { background: color-mix(in srgb, var(--t-text, #fff) 12%, transparent); outline: none; }
@@ -73,9 +73,8 @@ html, body { overscroll-behavior-y: none; }   /* the browser's pull-down-to-relo
 .bub { position: relative; }
 .bub:has(> .mheart) { overflow: visible; }
 .brow:has(.mheart) { margin-bottom: 22px; }   /* the heart hangs 20px below the bubble and touches only its bottom edge (4px), so it never covers the time or the text */
-.mheart { position: absolute; bottom: -20px; left: 10px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 26px; height: 24px; padding: 0 6px; margin: 0; border-radius: 999px; border: 2px solid var(--g1, #111); background: var(--g3, #333); color: var(--ink, #fff); font: inherit; font-size: 0.75rem; font-weight: 800; cursor: pointer; box-shadow: none; }
+.mheart { position: absolute; bottom: -20px; left: 10px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 26px; height: 24px; padding: 0 6px; margin: 0; border-radius: 999px; border: var(--bd) solid var(--g1, #111); background: var(--g3, #333); color: var(--ink, #fff); font: inherit; font-size: 0.75rem; font-weight: 800; cursor: pointer; box-shadow: none; }
 .mheart svg { color: #ff5a78; }
-.mheart.pop svg { animation: likepop .5s cubic-bezier(.3, 1.6, .5, 1); }
 .replybtn.likebtn.on { color: var(--pink, #ff4d6d); }
 @media (prefers-reduced-motion: reduce) { .mheart.pop svg { animation: none; } }
 
@@ -126,13 +125,13 @@ span.av.av { display: inline-block; position: relative; flex: none; aspect-ratio
 .npage .nseeall.nmore:hover { background: var(--hover); }
 
 /* ---------- locality picker (LocalityPicker.jsx): searchable replacement for the long <select> ---------- */
-.locpick { display: inline-flex; align-items: center; gap: 8px; width: 100%; max-width: 100%; min-width: 0; background: var(--g1); border: 1px solid var(--g3); border-radius: 12px; padding: .5rem .75rem; color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s; }
+.locpick { display: inline-flex; align-items: center; gap: 8px; width: 100%; max-width: 100%; min-width: 0; background: var(--g1); border: 1px solid var(--g3); border-radius: 12px; padding: .5rem .75rem; color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: border-color var(--dur-1); }
 .locpick:hover { border-color: var(--g4); } .locpick:focus-visible, .locpick[aria-expanded=true] { outline: 0; border-color: var(--accent); }
 .locpick svg { flex: none; color: var(--muted); } .locpick .lpv { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); } .locpick.has .lpv { color: var(--ink); }
 .locpick:disabled { opacity: .55; cursor: not-allowed; }
 .tabs .locpick { width: auto; max-width: 11rem; }
-.lppop { position: fixed; z-index: 1000; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--g1); color: var(--ink); border: 1px solid var(--g3); border-radius: 16px; box-shadow: 0 14px 40px -12px rgba(0, 0, 0, .6); animation: rise .14s var(--ease, ease-out); }
-.lpsearch { display: flex; align-items: center; gap: 8px; padding: 0 10px; background: var(--g2); border: 2px solid var(--g3); border-radius: 12px; transition: border-color .15s, box-shadow .15s; }
+.lppop { position: fixed; z-index: 1000; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--g1); color: var(--ink); border: 1px solid var(--g3); border-radius: 16px; box-shadow: 0 14px 40px -12px rgba(0, 0, 0, .6); animation: enter var(--dur-2) var(--ease-out); }
+.lpsearch { display: flex; align-items: center; gap: 8px; padding: 0 10px; background: var(--g2); border: var(--bd) solid var(--g3); border-radius: 12px; transition: border-color var(--dur-1), box-shadow var(--dur-1); }
 .lpsearch svg { flex: none; color: var(--muted); }
 .lpsearch input, .lpsearch input:hover, .lpsearch input:focus, .customizer .lpsearch input { flex: 1; min-width: 0; width: auto; height: auto; background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; outline: 0 !important; padding: .6rem 0; font-size: 1rem; font-weight: 500; -webkit-appearance: none; appearance: none; }   /* 16px: iOS does not zoom the page when it is focused. The pill draws the border and focus ring, so the global input styles must not draw a second box inside it. */
 .lpsearch input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
@@ -167,7 +166,7 @@ span.av.av { display: inline-block; position: relative; flex: none; aspect-ratio
 /* The map controls look like the rest of the app: solid fills, 1px grey borders, the app's corner radius (--rad-m), and the accent colour only for the
    active state, exactly like the fields, the tab buttons and the primary buttons everywhere else. */
 .mapbar .msearch { position: relative; display: flex; align-items: center; gap: 8px; flex: 1 1 280px; min-width: 0; max-width: 440px; height: 42px; padding: 0 4px 0 12px;
-  background: var(--g0); border: 1px solid var(--g3); border-radius: var(--rad-m, 12px); box-shadow: 0 4px 14px -6px rgba(0, 0, 0, .7); transition: border-color .15s, box-shadow .15s; }
+  background: var(--g0); border: 1px solid var(--g3); border-radius: var(--rad-m, 12px); box-shadow: 0 4px 14px -6px rgba(0, 0, 0, .7); transition: border-color var(--dur-1), box-shadow var(--dur-1); }
 .mapbar .msearch:hover { border-color: var(--g4); }
 .mapbar .msearch:focus-within { border-color: var(--accent); box-shadow: 0 4px 14px -6px rgba(0, 0, 0, .7), 0 0 0 3px var(--ring, color-mix(in srgb, var(--accent) 25%, transparent)); }
 .mapbar .msearch > svg { flex: none; color: var(--muted); }
@@ -176,7 +175,7 @@ span.av.av { display: inline-block; position: relative; flex: none; aspect-ratio
 .mapbar .msearch .mclear:hover { background: var(--g3); }
 .mapbar .msearch .primary { flex: none; height: 32px; min-height: 0; padding: 0 .9rem; border-radius: calc(var(--rad-m, 12px) - 3px); font-size: 0.875rem; box-shadow: none; }
 .mapbar .mtogs { display: inline-flex; gap: 8px; padding: 0; background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-.mapbar .mtog { display: inline-flex; align-items: center; gap: 7px; height: 42px; padding: 0 .9rem; background: var(--g1); border: 1px solid var(--g3); border-radius: var(--rad-m, 12px); color: var(--muted); font-weight: 650; font-size: 0.9375rem; white-space: nowrap; box-shadow: 0 4px 14px -6px rgba(0, 0, 0, .7); transition: background .15s, color .15s, border-color .15s; }
+.mapbar .mtog { display: inline-flex; align-items: center; gap: 7px; height: 42px; padding: 0 .9rem; background: var(--g1); border: 1px solid var(--g3); border-radius: var(--rad-m, 12px); color: var(--muted); font-weight: 650; font-size: 0.9375rem; white-space: nowrap; box-shadow: 0 4px 14px -6px rgba(0, 0, 0, .7); transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1); }
 .mapbar .mtog:hover { background: var(--g1); border-color: var(--accent-fg, var(--accent)); color: var(--ink); }
 .mapbar .mtog.on, .mapbar .mtog.on:hover { background: color-mix(in srgb, var(--accent) 20%, var(--g1)); border-color: var(--accent); color: var(--ink); }   /* "showing": tinted + accent border, so the one solid accent button on this screen stays Add a place */
 .mapbar .mtog .mcount { min-width: 1.5em; margin: 0; padding: 0 .4em; border-radius: 99px; background: var(--g3); color: var(--ink); font-size: 0.75rem; font-weight: 750; line-height: 1.5; text-align: center; }
@@ -259,17 +258,11 @@ span.av.av { display: inline-block; position: relative; flex: none; aspect-ratio
    tested in tests/client/contrast.test.mjs stays exactly as it was.
    ====================================================================== */
 
-:root {
-  /* The lift: a 3px block of the theme's border tone, no blur. --g3 and not --shade, because a
-     shade-coloured block disappears on a black page (the Mono default) while the border tone reads
-     on every theme: light, dark and the loud presets alike. */
-  --lift-solid: 0 3px 0 var(--g3);
-  --lift-pressed: 0 1px 0 var(--g3);
-}
+/* the lift tokens (--lift-solid, --lift-pressed) are in tokens.css */
 
 /* ---------- buttons: 2px edge + a 3px hard lift, 1px while pressed ---------- */
 :is(.primary, .ghost):not(.page *):not(.frame *) {
-  border-width: 2px;
+  border-width: var(--bd);
   box-shadow: var(--lift-solid);
 }
 /* fintech clears the shadow on hover: a button must not lose its block while the pointer is on it */
@@ -281,7 +274,7 @@ span.av.av { display: inline-block; position: relative; flex: none; aspect-ratio
 
 /* ---------- cards and panels: one crisp edge, no soft glow ---------- */
 :is(.panel, .post, .authcard, .clist, .cthread, .composer.panel, .snap.panel):not(.page *):not(.frame *) {
-  border-width: 2px;
+  border-width: var(--bd);
   border-style: solid;
   border-color: var(--g3);
 }
@@ -297,7 +290,7 @@ span.av.av { display: inline-block; position: relative; flex: none; aspect-ratio
 /* Messages list, and the small-caps section labels of the feed builder and tuner */
 .clist h2.clisth:not(.page *):not(.frame *),
 .shead:not(.page *):not(.frame *) {
-  border-bottom: 2px dotted var(--g4);
+  border-bottom: var(--bd) dotted var(--g4);
   padding-bottom: 5px;
 }
 

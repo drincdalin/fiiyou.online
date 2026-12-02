@@ -1,157 +1,85 @@
-/* Feed Tuner (Settings > Feed). Calm and neutral on purpose: one card style, hairline edges, no accent fills.
-   Selected things turn ink-on-surface, like the tabs on Home. Only app tokens are used (--g0..g4, --ink, --muted, --app-*),
-   so a person's chosen look repaints all of it. Every class starts with "ft", so nothing here can touch another screen.
+/* Feed Tuner (Settings > Feed). One card: a row of starting mixes, the tuned / newest-first switch, then three sliders.
+   Every class starts with "ft", so nothing here can touch another screen. Colours, borders and radii are tokens only
+   (--g0..g4, --ink, --muted, --accent, --on-accent, --rad-*, --app-*), so a person's chosen look repaints all of it.
    Home itself has no tuner UI at all: the feed never explains how it is ordered. */
 
-.ft { display: grid; gap: 14px; align-content: start; padding-bottom: 72px; }   /* room for the save bar, so it never sits on the last card */
-.ft .shead { margin: 0 0 8px; padding: 0 2px; line-height: 1.3; letter-spacing: .06em; font-size: .75rem; font-weight: 700; color: var(--muted); text-transform: uppercase; }
-.ft > .shead { margin: 10px 0 -6px; }   /* straight inside the grid, whose own gap supplies the rest */
-.ft > section { margin-top: 6px; }
+.ft { display: grid; gap: 10px; align-content: start; padding-bottom: 72px; }   /* room for the save bar, so it never sits on the last line */
 .ft b { font-weight: 650; }
-.fthead { padding: 2px 2px 0; }
-.fthead h3 { margin: 0 0 4px; font-size: var(--fs-xl); letter-spacing: -.02em; font-weight: 750; }
-.fthead p { margin: 0; max-width: 52ch; color: var(--muted); line-height: 1.5; }
-.ftquiet { margin: 0; padding: 0 2px; color: var(--muted); font-size: .875rem; line-height: 1.5; }
-.ftnote { margin: 0; padding: 0 18px 14px; color: var(--muted); font-size: .8125rem; line-height: 1.45; }
-.ftcard { border: 1px solid var(--app-hairline); border-radius: var(--app-radius-card); background: var(--g1); overflow: hidden; }
-.ftcard + .ftcard { margin-top: 10px; }
-.ftico { flex: none; color: var(--muted); }
 
-/* tuned / newest: one switch with two sides */
-.ftmode { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border: 1px solid var(--app-hairline); border-radius: 999px; background: var(--g1); }
-.ftmodeopt { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-weight: 650; cursor: pointer; box-shadow: none; transition: background-color .18s var(--app-ease), color .18s var(--app-ease); }
-.ftmodeopt:hover:not(.on) { color: var(--ink); background: var(--g2); }
-.ftmodeopt.on { background: var(--ink); color: var(--g0); }
-.ftmodeopt:focus-visible, .ftpreset:focus-visible, .ftlv:focus-visible, .ftswitch:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* the card */
+.ftcard { display: grid; gap: 16px; padding: 16px; border: var(--bd) solid var(--app-hairline); border-radius: var(--app-radius-card); background: var(--g1); }
+.fthead { display: grid; gap: 4px; }
+.fthead h3 { margin: 0; font-size: var(--fs-xl); font-weight: 700; letter-spacing: -.02em; }
+.fthead p { margin: 0; color: var(--muted); line-height: 1.5; }
 
-/* starting points: plain cards, the chosen one gets an ink outline */
+/* starting mixes: the six the tuner has always offered; the active one takes the accent fill, as the tabs do */
 .ftpresets { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
-.ftpreset { position: relative; display: grid; align-content: start; gap: 4px; text-align: left; padding: 14px 16px; border: 1px solid var(--app-hairline); border-radius: var(--app-radius-card); background: var(--g1); color: var(--ink); box-shadow: none; cursor: pointer; transition: border-color .18s var(--app-ease), background-color .18s var(--app-ease); }
-.ftpreset:hover { border-color: var(--app-hairline-strong); background: var(--g2); }
-.ftpreset.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
-.ftprow { display: flex; align-items: center; gap: 8px; }
-.ftprow b { font-size: 1rem; font-weight: 700; }
-.ftprow .fttick { margin-left: auto; }
-.ftpreset small { color: var(--muted); line-height: 1.4; }
+.ftpreset { display: grid; gap: 3px; align-content: start; min-height: var(--target); padding: 10px 14px; box-sizing: border-box; text-align: left; border: var(--bd) solid var(--app-hairline); border-radius: var(--rad-m); background: var(--g1); color: var(--ink); font: inherit; cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out); }
+.ftpreset small { color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
+.ftpreset:hover:not(:disabled):not(.on) { background: var(--g2); border-color: var(--g4); }
+.ftpreset.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.ftpreset.on small { color: var(--on-accent); }
+.ftpreset:disabled { opacity: .5; cursor: default; }
+.ftpreset:focus-visible { outline: var(--focus-w) solid var(--accent-fg); outline-offset: var(--focus-off); }
 
-/* preview: a few numbers, the posts tucked away */
-.ftprev { border: 1px solid var(--app-hairline); border-radius: var(--app-radius-card); background: var(--g1); overflow: hidden; }
-.ftprev > header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 14px 18px 0; }
-.ftprev h4 { margin: 0; font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.ftprev > header span { color: var(--muted); font-size: .8125rem; }
-.ftstats { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); padding: 12px 18px 16px; }
-.ftstat { display: grid; gap: 2px; padding: 0 16px; border-left: 1px solid var(--app-hairline); }
-.ftstat:first-child { padding-left: 0; border-left: 0; }
-.ftstat b { font-size: 1.5rem; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.ftstat span { color: var(--muted); font-size: .8125rem; }
-.ftnum { animation: ft-num .22s var(--app-ease) backwards; }
-.ftdet { border-top: 1px solid var(--app-hairline); }
-.ftdet summary { list-style: none; display: flex; align-items: center; min-height: 44px; padding: 0 18px; color: var(--muted); font-size: .875rem; font-weight: 600; cursor: pointer; }
-.ftdet summary::-webkit-details-marker { display: none; }
-.ftdet summary::after { content: "+"; margin-left: auto; font-size: 1.125rem; line-height: 1; }
-.ftdet[open] summary::after { content: "\2212"; }
-.ftdet summary:hover { color: var(--ink); }
-.fttop { margin: 0; padding: 0; list-style: none; counter-reset: ft; border-top: 1px solid var(--app-hairline); }
-.fttop li { counter-increment: ft; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 18px; }
-.fttop li + li { border-top: 1px solid var(--app-hairline); }
-.fttop li::before { content: counter(ft); flex: none; width: 14px; color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
-.fttop li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fttop li em { flex: none; font-style: normal; font-size: .8125rem; color: var(--muted); }
-.ftprevnone { padding: 0 2px; }
-
-/* a signal: the words on the left, how much it counts on the right */
-.ftrow { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 18px; }
-.ftrow + .ftrow, .ftterms + .ftrow { border-top: 1px solid var(--app-hairline); }
-.ftrowtx { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 12px; }
-.ftrowtx .ftico { margin-top: 2px; }
-.ftrowtx b { display: block; }
-.ftrowtx small { display: block; margin-top: 2px; color: var(--muted); line-height: 1.4; }
-.ftrow.off .ftrowtx b { color: var(--ink2); font-weight: 600; }
-.ftrow.off .ftico { opacity: .6; }
-
-/* four bars that fill up */
-.ftlv { flex: none; display: inline-flex; align-items: center; gap: 12px; border-radius: 8px; cursor: pointer; user-select: none; -webkit-user-select: none; }
-.ftlvtx { min-width: 3.5em; text-align: right; color: var(--muted); font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-.ftlvbars { display: inline-flex; align-items: flex-end; gap: 2px; height: 32px; }
-.ftlvbars i { position: relative; display: block; width: 18px; height: 32px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font-style: normal; }
-.ftlvbars i::before { content: ""; position: absolute; left: 5px; right: 5px; bottom: 4px; height: calc(8px + var(--k) * 5px); border-radius: 3px; background: color-mix(in srgb, var(--ink) 22%, transparent); transition: background-color .16s var(--app-ease); }
-.ftlvbars i.on::before { background: var(--ink); }
-.ftlv:hover .ftlvbars i:not(.on)::before { background: color-mix(in srgb, var(--ink) 30%, transparent); }
-
-/* words */
-.ftterms { display: grid; gap: 10px; padding: 16px 18px; }
-.ftterms label b { display: block; }
-.ftterms label small { display: block; margin-top: 2px; color: var(--muted); line-height: 1.4; }
-.ftadd { display: flex; gap: 8px; }
-.ftadd input { flex: 1; min-width: 0; }
-.ftadd .ghost.sm { flex: none; }
-.ftchips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
-.ftchips li { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 4px 0 12px; border-radius: 999px; border: 1px solid var(--app-hairline-strong); background: var(--g2); font-weight: 600; max-width: 100%; animation: ft-chip .16s var(--app-ease) backwards; }
-.ftchips li span { overflow-wrap: anywhere; }
-.ftchips button { flex: none; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; box-shadow: none; }
-.ftchips button:hover { background: var(--hover); color: var(--ink); }
-
-/* on / off switch rows */
-.ftsw { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 18px; }
-.ftsw + .ftsw, .ftterms + .ftsw { border-top: 1px solid var(--app-hairline); }
+/* tuned / newest first: one switch, under the mixes it turns on */
+.ftsw { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-top: 16px; border-top: var(--bd) solid var(--app-hairline); }
 .ftsw > div { flex: 1; min-width: 0; }
 .ftsw b { display: block; }
-.ftsw small { display: block; margin-top: 2px; color: var(--muted); line-height: 1.4; }
-.ftsw.off > div { opacity: .7; }
-.ftswitch { flex: none; position: relative; width: 44px; height: 26px; padding: 0; border-radius: 999px; border: 0; background: var(--g4); box-shadow: none; cursor: pointer; transition: background-color .2s var(--app-ease); }
-.ftswitch i { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--g0); transition: transform .22s var(--app-ease); }
-.ftswitch.on { background: var(--ink); }
-.ftswitch.on i { transform: translateX(18px); }
+.ftsw small { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
+.ftswitch { flex: none; position: relative; width: 48px; height: 30px; padding: 0; border: var(--bd) solid var(--app-hairline); border-radius: var(--rad-m); background: var(--g4); cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out); }
+.ftswitch i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--g0); transition: transform var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out); }
+.ftswitch.on { background: var(--accent); border-color: var(--accent); }
+.ftswitch.on i { background: var(--on-accent); transform: translateX(18px); }
+.ftswitch:disabled { opacity: .45; cursor: default; }
+.ftswitch:focus-visible { outline: var(--focus-w) solid var(--accent-fg); outline-offset: var(--focus-off); }
 
-/* the bottom of the page: reset, and what syncing is doing */
-.ftfoot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 4px 2px 0; }
-.ftlink { background: none; border: 0; padding: 0; display: inline; color: var(--muted); font: inherit; font-weight: 650; cursor: pointer; box-shadow: none; }
-.ftlink:hover { color: var(--ink); }
-.ftreset { display: inline-flex; align-items: center; gap: 6px; padding: 8px 0; font-size: .875rem; }
-.ftreset:disabled { opacity: .4; cursor: default; }
-.ftsync { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: .8125rem; font-weight: 500; }
-.ftsync.warn { color: var(--muted); }   /* waiting to sync is not an error: no red */
+/* the detailed control under them: three sliders */
+.ftknobs { display: grid; gap: 16px; padding-top: 16px; border-top: var(--bd) solid var(--app-hairline); }
+.ftctl { display: grid; gap: 6px; min-width: 0; }
+.ftctlhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-weight: 650; }
+.ftctlval { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ftctlhint { color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
 
-/* the save bar: only there while you have something to save, solid so nothing shows through it (above the dock on a phone) */
-.ftactions { position: fixed; left: 50%; bottom: 16px; z-index: 30; transform: translateX(-50%); width: min(560px, calc(100% - 24px)); box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 18px;
-  border: 1px solid var(--app-hairline-strong); border-radius: 999px; background: var(--g1); box-shadow: var(--lift-lg); animation: ft-bar .22s var(--app-ease) backwards; }
-.ftactions.done { width: auto; justify-content: center; padding: 10px 18px; }
-.ftactstate { display: inline-flex; align-items: center; gap: 6px; color: var(--ink2); font-weight: 600; font-size: .9375rem; }
+/* the slider: the Customizer's range (.cz-range), with the filled part drawn as a solid accent bar instead of a gradient.
+   The bar runs under the thumb, which covers where the fill stops. Off (0%) still shows the track and the thumb. */
+.ftrange { position: relative; display: block; height: 28px; }
+.ftbar { position: absolute; left: 0; right: 0; top: 50%; height: 10px; margin-top: -5px; box-sizing: border-box; overflow: hidden; border: var(--bd) solid var(--app-hairline); border-radius: var(--rad-m); background: var(--g4); }
+.ftbar::before { content: ""; display: block; height: 100%; width: var(--fill); border-radius: var(--rad-m); background: var(--accent); }
+.ft .ftrange input.ftslider { position: relative; display: block; width: 100%; height: 28px; margin: 0; padding: 0; border: 0; border-radius: var(--rad-m); background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.ft .ftrange input.ftslider::-webkit-slider-runnable-track { height: 10px; border: 0; border-radius: var(--rad-m); background: transparent; }
+.ft .ftrange input.ftslider::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -6px; border: var(--bd) solid var(--app-hairline); border-radius: 50%; background: var(--g1); }
+.ft .ftrange input.ftslider::-moz-range-track { height: 10px; border: 0; border-radius: var(--rad-m); background: transparent; }
+.ft .ftrange input.ftslider::-moz-range-progress { height: 10px; border-radius: var(--rad-m); background: transparent; }   /* Firefox would otherwise draw its own fill over .ftbar */
+.ft .ftrange input.ftslider::-moz-range-thumb { width: 20px; height: 20px; border: var(--bd) solid var(--app-hairline); border-radius: 50%; background: var(--g1); }
+.ft .ftrange input.ftslider:disabled { cursor: default; }
+.ftctl:has(input:disabled) { opacity: .5; }   /* tuned is off, or the saved settings are still loading: shown, but not usable */
+
+/* a status line: still loading, a save that has not reached the account, or tuned being switched off */
+.ftmsg { margin: 0; padding: 0 2px; color: var(--muted); font-size: var(--fs-md); line-height: 1.45; }
+
+/* the bottom of the page: reset, as plain text */
+.ftfoot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 0 2px; }
+.ftlink { display: inline-block; padding: 8px 0; background: none; border: 0; color: var(--muted); font: inherit; font-weight: 650; cursor: pointer; box-shadow: none; }
+.ftlink:hover:not(:disabled) { color: var(--ink); }
+.ftlink:disabled { opacity: .4; cursor: default; }
+
+/* the save bar: only there while you have something to save. A rounded rectangle at the control radius, flat, solid so
+   nothing shows through it (above the dock on a phone) */
+.ftactions { position: fixed; left: 50%; bottom: 16px; z-index: 30; transform: translateX(-50%); width: min(560px, calc(100% - 24px)); box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 16px;
+  border: var(--bd) solid var(--app-hairline-strong); border-radius: var(--rad-m); background: var(--g1); }
+.ftactions.done { width: auto; justify-content: center; padding: 10px 16px; }
+.ftactstate { display: inline-flex; align-items: center; gap: 6px; color: var(--ink2); font-weight: 600; font-size: var(--fs-base); }
 .ftactions.done .ftactstate { color: var(--ink); }
 .ftactbtns { display: flex; align-items: center; gap: 8px; }
-.ft .ftactions .ftactbtns :is(button.ghost, button.primary) { border-radius: 999px; min-height: 40px; padding: 0 18px; }   /* a pill inside a pill: more specific than the app-wide button radius, which would otherwise win */
-
-@keyframes ft-chip { from { opacity: 0; transform: scale(.92); } }
-@keyframes ft-num { from { opacity: 0; transform: translateY(4px); } }
-@keyframes ft-bar { from { opacity: 0; transform: translate(-50%, 10px); } }
-
-/* ---------- touch screens: bigger targets ---------- */
-@media (pointer: coarse) {
-  .ftchips li { min-height: 36px; }
-  .ftchips button { width: 32px; height: 32px; }
-  .ftswitch { width: 48px; height: 30px; }
-  .ftswitch i { width: 24px; height: 24px; }
-  .ftswitch.on i { transform: translateX(18px); }
-  .ftlvbars i { width: 26px; }
-}
+.ft .ftactions .ftactbtns :is(button.ghost, button.primary) { border-radius: var(--rad-m); min-height: var(--target); padding: 0 18px; }   /* the same box as every other button; homepage.css raises the height */
 
 /* ---------- phones ---------- */
 @media (max-width: 700px) { .ftactions { bottom: calc(var(--nav-h, 0px) + 12px); } }   /* clear of the floating dock */
-@media (max-width: 640px) {
-  .ftrow { flex-direction: column; align-items: stretch; gap: 10px; }
-  .ftlv { justify-content: space-between; padding-left: 30px; }   /* lines up with the text above (icon width + gap) */
-  .ftlvbars { flex: none; }
-}
-@media (max-width: 560px) {
-  .ftpresets { grid-template-columns: 1fr 1fr; }
-  .ftpreset { padding: 12px 14px; }
-  .ftstat { padding: 0 12px; }
-  .ftstat b { font-size: 1.375rem; }
-  .ftsw, .ftterms, .ftrow { padding-left: 16px; padding-right: 16px; }
-  .ftnote { padding-left: 16px; padding-right: 16px; }
-}
+@media (max-width: 560px) { .ftpresets { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 360px) { .ftpresets { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) {
-  .ftactions, .ftchips li, .ftnum { animation: none !important; }
-  .ftswitch, .ftswitch i, .ftpreset, .ftmodeopt, .ftlvbars i::before { transition: none; }
+  .ftpreset, .ftswitch, .ftswitch i, .ftbar::before { transition: none; }
 }

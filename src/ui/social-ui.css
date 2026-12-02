@@ -69,7 +69,7 @@ span.mention { cursor: inherit; }
 .cmactions button.on { color: var(--accent); }
 .cmto { font-size: 1em; }
 
-.cmreplies { list-style: none; margin: 10px 0 0; padding: 0 0 0 14px; border-left: 2px solid var(--t-border); display: flex; flex-direction: column; gap: 14px; }
+.cmreplies { list-style: none; margin: 10px 0 0; padding: 0 0 0 14px; border-left: var(--bd) solid var(--t-border); display: flex; flex-direction: column; gap: 14px; }
 .cmreplies .cm { grid-template-columns: 26px minmax(0, 1fr); gap: 8px; }
 .cmmore { display: inline-flex; align-items: center; gap: 6px; margin: 6px 0 0 4px; padding: 4px 0; border: 0; background: none; color: color-mix(in srgb, var(--t-text) 62%, transparent); font: inherit; font-size: 0.85em; font-weight: 600; cursor: pointer; }
 .cmmore:hover { color: var(--t-text); }
@@ -123,7 +123,7 @@ span.mention { cursor: inherit; }
   all: unset; display: inline-flex; align-items: center; gap: 3px; cursor: pointer;
   padding: 2px 6px; border-radius: 99px; color: var(--muted, #a6a6a6);
   font: inherit; font-size: .8em; font-weight: 700; line-height: 1.15;
-  transition: transform .12s var(--ease, ease), color .15s ease, background-color .15s ease;
+  transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
 }
 .plike-stat:hover, .plike-stat:focus-visible { color: var(--ink, #f4f4f4); background: color-mix(in srgb, var(--ink, #f4f4f4) 8%, transparent); }
 .plike-stat:active { transform: scale(.88); }
@@ -131,10 +131,6 @@ span.mention { cursor: inherit; }
 .plike-stat b { display: inline-block; font-variant-numeric: tabular-nums; transform-origin: 50% 50%; }
 .plike-stat span { opacity: .78; }
 .plike-stat svg { flex: none; }
-.plike-stat.pop svg { animation: plike-pop .48s var(--ease, ease); }
-.plike-stat.pop b { animation: plike-count .34s var(--ease, ease); }
-@keyframes plike-pop { 0% { transform: scale(1); } 32% { transform: scale(1.45) rotate(-8deg); } 65% { transform: scale(.92) rotate(4deg); } 100% { transform: scale(1); } }
-@keyframes plike-count { 0% { transform: scale(1); } 40% { transform: scale(1.4); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) {
   .plike-stat { transition: none; }
   .plike-stat.pop svg, .plike-stat.pop b { animation: none; }

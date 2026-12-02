@@ -2,7 +2,7 @@
 
 A profile is drawn two ways: **desktop** (free-position canvas, sidebar next to the cards)
 and **phone** (the sidebar stacks on top and the cards flow in a single column, stickers
-pinned to their card). Today the phone render is derived from the desktop data. This feature
+free on the page). Today the phone render is derived from the desktop data. This feature
 lets the owner tailor the phone render **independently**, without touching what desktop visitors
 see.
 
@@ -18,14 +18,21 @@ Per card, the phone presentation:
 
 - **Flow cards** (everything except `sticker`): `order` (position in the phone flow, 0–79),
   `visible` (shown on phone), `w` / `h` (size in units, 40–2000).
-- **Stickers**: `pin` (`{ card: <card id | null>, v: "t" | "b" }` — which card the sticker
-  hangs from, and which edge), `x` (horizontal offset, in units, an integer −30000…30000,
-  clamped on save), `y` (vertical offset from that edge, in units, −30000…30000),
-  `scale` (size multiplier, 0.2–5), `visible`.
+- **Stickers** (since `0064_free_stickers.sql`): a free box on the page, not attached to a card.
+  `x` / `y` — the sticker's **centre**, in % of the phone page (0–100, two decimals); `w` — its
+  **width**, in % of the page (4–60, two decimals); `rot` — rotation in degrees (−360…360);
+  `z` — stacking order on the phone page (0–999); `visible`. There is no card id and no edge:
+  the same value means the same place at any phone width.
+
+  A layout saved by the older anchored model (0054–0063: `pin`, `x`/`y` in that card's units,
+  `scale`) is still valid and is read as-is. The first time the phone page draws one it is
+  measured where the anchored model put it and converted to the free box (`phoneLayout.js`,
+  `App.jsx`), so nothing jumps and no saved position is lost; the next save writes the new shape.
+  `cleanPhoneLayout` never writes the old keys.
 
 An empty object means "fall back to desktop": cards keep the desktop flow order, visibility
-and size; stickers keep their desktop pin. **A profile with no phone layout renders on a phone
-exactly as it does today.**
+and size. A sticker with no phone layout starts in the middle of the page at 1.0×, where it can
+be dragged. **A profile with no phone layout renders on a phone exactly as it does today.**
 
 ### `profiles.phone_theme` (jsonb, default `{}`)
 
@@ -54,7 +61,9 @@ Only the owner, enforced twice:
   `is_valid_phone_layout(type, phone_layout)` and `phone_theme` by `is_valid_phone_theme()`;
   both enforce the exact shape and ranges above (object shape, allowed keys, max card order,
   max size/offset/scale). A client-side normaliser (`src/lib/phoneLayout.js`) keeps the common
-  case from ever failing a save, but it is not the trust boundary.
+  case from ever failing a save, but it is not the trust boundary. `0064_free_stickers.sql`
+  replaces the sticker half of `is_valid_phone_layout`; it keeps accepting an old anchored
+  layout so a row written before it can still be updated (see the migration's header).
 
 ## Failure
 

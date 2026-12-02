@@ -1,0 +1,128 @@
+/* ======================================================================
+   tokens.css: every design token in the app, declared once.
+
+   Step 1 of docs/DESIGN_HOMEPAGE.md §5.3: a move, not a redesign. Each value
+   below is the one that already won the cascade before this file existed, so
+   nothing on screen changes. Where a token used to be declared more than once
+   with different values, the block that used to load last is the one kept here
+   (the one deliberate exception is the radius scale, raised from the old 8/10/12/16
+   to 8/12/16/20 when the chrome was softened; every other value here — --lift: none,
+   --red #d92d35, and so on — is the one that already won the cascade).
+
+   Loaded first (main.jsx), before styles.css, so the sheets that still declare
+   a token of their own keep overriding it exactly as they did: --nav-h in the
+   ≤700px, desktop and landscape blocks (styles.css, nav.css), html.kb in
+   polish.css, --sab in nav.css, --press in refine.css, and the --target: 44px
+   block for coarse pointers in system.css.
+
+   --t-* and the computed colours (--accent, --accent-fg, --muted, --red, ...)
+   are also written on <html> at runtime by appTheme.js. An inline style on <html>
+   wins over any :root rule, so the values below are only the Mono fallback used
+   before a theme is applied (logged out, first paint, boot screen). They are not
+   a second source of truth: they are the same defaults ui-theme.css used to carry.
+   ====================================================================== */
+
+:root {
+  /* ---------- theme inputs (appTheme.js overwrites these on <html>) ---------- */
+  --t-bg: #000000; --t-frame: #0a0a0a; --t-card: #111111; --t-border: #2f2f2f; --t-text: #f2f2f2; --t-link: #ffffff;
+  --accent: #ffffff; --on-accent: #000000; --accent-fg: #ffffff; --on-accent-fg: #000000; --link-fg: #ffffff;
+  --notice: #ffffff; --on-notice: #000000; --green: #ffffff; --on-green: #000000;
+  --red: #d92d35; --on-red: #ffffff; --red-fg: #ff6b72; --verified: #1d9bf0; --pink: #ffffff; --on-pink: #000000;
+  --shade: #000000; --scheme: dark;
+  --map-filter: invert(1) hue-rotate(180deg) grayscale(1) brightness(.82) contrast(1.15);
+
+  /* ---------- surfaces and text, derived from the theme ---------- */
+  --g0: var(--t-bg);
+  --g1: var(--t-card);
+  --g2: color-mix(in srgb, var(--t-card) 86%, var(--t-text));
+  --g3: var(--t-border);
+  --g4: color-mix(in srgb, var(--t-border) 70%, var(--t-text));
+  --hover: color-mix(in srgb, var(--t-card) 80%, var(--t-text));
+  --ink: var(--t-text);
+  --ink2: color-mix(in srgb, var(--t-text) 80%, var(--t-bg));
+  --muted: color-mix(in srgb, var(--t-text) 70%, var(--t-bg));   /* was 60%: small grey text did not reach the 4.5:1 contrast WCAG AA asks for */
+  --yellow: var(--notice);                      /* legacy name: "notice" colour = accent */
+  --ring: color-mix(in srgb, var(--accent-fg) 38%, transparent);
+
+  /* ---------- shading and overlays ---------- */
+  --edge: color-mix(in srgb, var(--shade) 40%, transparent);
+  --lift: none;
+  --lift-lg: 0 18px 44px -18px color-mix(in srgb, var(--shade) 80%, transparent);
+  --scrim: color-mix(in srgb, var(--t-bg) 82%, transparent);       /* bars floating over a map or photo */
+  --scrim-hi: color-mix(in srgb, var(--t-bg) 92%, transparent);
+  --scrim-lo: color-mix(in srgb, var(--t-bg) 68%, transparent);
+
+  /* ---------- type ---------- */
+  --ui-font: "Ubuntu Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* type scale (rem). Body is 15px. Nothing in the app sets a size outside this list. */
+  --fs-2xs: .6875rem;   /* 11  badges, counters */
+  --fs-xs: .75rem;      /* 12  captions, timestamps */
+  --fs-sm: .8125rem;    /* 13  helper text, chips */
+  --fs-md: .875rem;     /* 14  secondary body, buttons */
+  --fs-base: .9375rem;  /* 15  body */
+  --fs-lg: 1rem;        /* 16  inputs (stops iOS zoom), row titles */
+  --fs-xl: 1.125rem;    /* 18  section titles */
+  --fs-2xl: 1.25rem;    /* 20  page titles */
+  --fs-3xl: 1.5rem;     /* 24  */
+  --fs-4xl: 2rem;       /* 32  */
+  --lh-tight: 1.2; --lh-snug: 1.35; --lh-body: 1.5;
+
+  /* ---------- spacing: 4px grid ---------- */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-10: 40px; --s-12: 48px;
+
+  /* ---------- geometry ---------- */
+  /* radius scale, one step per purpose: --rad-s chips and badges, --rad-m controls
+     (buttons, inputs, tabs: the Customizer's .cz-btn radius), --rad-l cards,
+     --rad-xl panels and dialogs */
+  --rad-s: 8px; --rad-m: 12px; --rad-l: 16px; --rad-xl: 20px;
+  --nav-h: 60px;              /* ≤700px and the phone dock set their own (styles.css, nav.css) */
+  --header-h: var(--nav-h);   /* the customizer sits right under the nav */
+  --target: 40px;             /* comfortable minimum for a button or field; 44px on coarse pointers (system.css) */
+  --bd: 1px;                  /* the one border width for tiles, controls and dividers (1px) */
+  --focus-w: 2px;             /* focus ring width (§3.3) */
+  --focus-off: 2px;           /* focus ring offset (§3.3) */
+  --focus-ring: 0 0 0 2px var(--g0), 0 0 0 4px var(--accent-fg);
+
+  /* ---------- motion ---------- */
+  /* one curve, three durations. --dur-1 hover/colour/border/press, --dur-2 menus/toasts/tabs,
+     --dur-3 sheets/dialogs/view changes. --ease and --app-ease are the old names, kept as aliases. */
+  --ease-out: cubic-bezier(.2, .7, .2, 1);
+  --ease: var(--ease-out);
+  --app-ease: var(--ease-out);
+  --dur-1: 120ms;
+  --dur-2: 180ms;
+  --dur-3: 260ms;
+  --dur-press: 80ms;          /* the press, and nothing else (§3.7) */
+
+  /* ---------- elevation: soft, layered, tinted by the theme's own shadow colour ---------- */
+  --elev-1: 0 1px 2px color-mix(in srgb, var(--shade) 28%, transparent), inset 0 1px 0 color-mix(in srgb, var(--ink) 4%, transparent);
+  --elev-2: 0 6px 16px -6px color-mix(in srgb, var(--shade) 55%, transparent), 0 1px 3px color-mix(in srgb, var(--shade) 30%, transparent);
+  --elev-3: 0 22px 48px -16px color-mix(in srgb, var(--shade) 75%, transparent), 0 4px 10px -2px color-mix(in srgb, var(--shade) 30%, transparent), 0 0 0 1px color-mix(in srgb, var(--g3) 70%, transparent);
+  --field-border: color-mix(in srgb, var(--t-border) 40%, var(--t-text));   /* fallback before appTheme.js runs (3:1 on the Mono theme) */
+
+  /* ---------- app chrome (was fintech.css) ---------- */
+  --app-radius-card: var(--rad-l);
+  --app-radius-control: var(--rad-m);
+  --app-hairline: color-mix(in srgb, var(--g3) 72%, transparent);
+  --app-hairline-strong: color-mix(in srgb, var(--g3) 52%, var(--g4));
+  --app-shadow: 0 1px 2px color-mix(in srgb, var(--shade) 24%, transparent),
+                0 8px 24px -20px color-mix(in srgb, var(--shade) 55%, transparent);
+  --app-shadow-hover: 0 1px 2px color-mix(in srgb, var(--shade) 28%, transparent),
+                      0 10px 28px -22px color-mix(in srgb, var(--shade) 60%, transparent);
+
+  /* ---------- the hard lift (was polish.css) ---------- */
+  /* --g3 and not --shade, because a shade-coloured block disappears on a black page (the Mono default)
+     while the border tone reads on every theme: light, dark and the loud presets alike. */
+  --lift-solid: 0 3px 0 var(--g3);
+  --lift-pressed: 0 1px 0 var(--g3);
+}
+
+/* ---------- shared motion keyframes: one enter, one exit ---------- */
+/* everything that used to carry its own fade/pop now names one of these two (or keeps an
+   opacity-only fade when it must not move, such as a full-screen scrim). */
+@keyframes enter { from { opacity: 0; transform: translateY(6px); } }
+@keyframes exit { to { opacity: 0; } }
+
+/* loading skeletons breathe rather than sweep: the element's own opacity, no translate, no gradient.
+   1.4s is a loop period, not a role duration, so it stays literal. */
+@keyframes skpulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }

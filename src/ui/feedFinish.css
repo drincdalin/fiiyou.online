@@ -8,7 +8,7 @@ a.mention, span.mention, .page a.mention, .tag {
   padding: 1px 5px; margin: 0 -1px; border-radius: 6px;
   background: color-mix(in srgb, var(--accent-fg, var(--accent)) 13%, transparent);
   -webkit-box-decoration-break: clone; box-decoration-break: clone;
-  transition: background-color .15s var(--app-ease, ease);
+  transition: background-color var(--dur-1) var(--ease-out);
 }
 a.mention:hover, a.mention:focus-visible, .tag:hover, .tag:focus-visible { background: color-mix(in srgb, var(--accent-fg, var(--accent)) 24%, transparent); text-decoration: none; }
 /* a tag is one long word: when it is wider than the column it wraps inside its own box (a button cannot straddle two lines) instead of widening the post */
@@ -37,7 +37,7 @@ a.mention:hover, a.mention:focus-visible, .tag:hover, .tag:focus-visible { backg
   background: var(--g1); color: var(--ink); box-shadow: none;
   font: inherit; font-size: var(--fs-sm); font-weight: 650; line-height: 1; text-align: start;
   cursor: pointer;
-  transition: background-color var(--dur-1) var(--app-ease), border-color var(--dur-1) var(--app-ease);
+  transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
 }
 .tagchip:hover { background: var(--g2); border-color: var(--g4); }
 .tagchip:focus-visible { outline: 2px solid var(--accent-fg); outline-offset: 2px; }
@@ -55,7 +55,7 @@ a.mention:hover, a.mention:focus-visible, .tag:hover, .tag:focus-visible { backg
 .snap .stats3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; overflow: hidden; border: 1px solid var(--app-hairline); border-radius: 14px; }
 .snap .stats3 > * { display: grid; justify-items: center; align-content: center; gap: 2px; padding: 12px 6px; border: 0; border-radius: 0; background: transparent; color: var(--ink); box-shadow: none; }
 .snap .stats3 > * + * { border-left: 1px solid var(--app-hairline); }
-.snap .stats3 button { cursor: pointer; transition: background-color .15s var(--app-ease, ease); }
+.snap .stats3 button { cursor: pointer; transition: background-color var(--dur-1) var(--ease-out); }
 .snap .stats3 button:hover { background: var(--g2); }
 .snap .stats3 b { font-size: 1.125rem; font-weight: 700; color: var(--ink); }
 .snap .stats3 small { font-size: .75rem; color: var(--muted); }

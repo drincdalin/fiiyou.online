@@ -29,9 +29,10 @@ import { THEME_DEFAULTS, OPTIONS, COLOR_KEYS, GROUPS, radii } from './theme.js';
 import { SELECTORS, PROPS } from './customCss.js';
 import { PRESETS } from './themes.js';
 import { themeContrast } from '../lib/contrast.js';
-import { stickerModel, withModel, pinTo } from './stickerAnchor.js';
+import { stickerModel, withModel } from './stickerAnchor.js';
 import { MAX_PHOTOS, fitPhotos, photoLimitNote, addedPhotosMessage } from '../lib/photoLimit.js';
-import { cleanPhoneLayout } from '../lib/phoneLayout.js';
+import { cleanPhoneLayout, isLegacyStickerLayout, phoneStickerLayout, STICKER_SIZE_BASE } from '../lib/phoneLayout.js';
+import { PHONE_PRESETS, layoutFromTheme } from '../lib/phonePreset.js';
 import { usePhoneViewport } from './phoneView.js';
 import { buildThemeExport, download } from './themeFile.js';
 import ImportModal from './ImportModal.jsx';
@@ -118,8 +119,7 @@ const CSS = `
 /* shell */
 .cz{position:fixed;z-index:100;top:var(--cz-top);right:0;bottom:0;width:400px;max-width:100vw;
   display:flex;flex-direction:column;background:var(--cz-bg);border-left:1px solid var(--cz-line2);
-  overflow:hidden;animation:cz-in .22s cubic-bezier(.2,.7,.2,1) both}
-@keyframes cz-in{from{opacity:0;transform:translateX(14px)}}
+  overflow:hidden;animation:enter var(--dur-3) var(--ease-out) both}
 .cz-head{display:flex;align-items:center;gap:8px;padding:12px 10px 8px 16px}
 .cz-title{font-size:18px;font-weight:700;letter-spacing:-.01em}
 .cz-dirty{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--cz-accent-soft);font-size:12px;font-weight:600;color:var(--cz-ink)}
@@ -128,7 +128,7 @@ const CSS = `
 
 .cz-tabs{position:relative;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:0 12px 4px;padding:4px;border-radius:12px;background:var(--cz-sunk);border:1px solid var(--cz-line)}
 .cz-tab{display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 2px 6px;background:none;border:0;
-  border-radius:9px;font-size:12px;font-weight:600;color:var(--cz-ink2);transition:color .15s,background .15s}
+  border-radius:9px;font-size:12px;font-weight:600;color:var(--cz-ink2);transition:color var(--dur-1),background var(--dur-1)}
 .cz-tab:hover{color:var(--cz-ink);background:var(--cz-card)}
 .cz-tab[aria-selected=true]{background:var(--cz-fill);color:var(--cz-fill-ink)}
 .cz-tab[aria-selected=true] svg{color:inherit}
@@ -141,7 +141,7 @@ const CSS = `
 .cz-err svg{flex:none;margin-top:1px}
 .cz-err p{flex:1;font-weight:550}
 .cz-busy{position:absolute;inset:0 0 auto 0;height:4px;overflow:hidden;z-index:2}
-.cz-busy i{display:block;width:40%;height:100%;background:var(--cz-accent);animation:cz-slide 1s ease-in-out infinite}
+.cz-busy i{display:block;width:40%;height:100%;background:var(--cz-accent);animation:cz-slide 1s var(--ease-out) infinite}
 @keyframes cz-slide{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
 
 .cz-foot{display:flex;align-items:center;gap:10px;padding:14px 12px 16px;border-top:1px solid var(--cz-line);background:var(--cz-bg)}
@@ -150,11 +150,11 @@ const CSS = `
 .cz-ask{flex:1;min-width:0;font-weight:600}
 
 .cz-pill{position:fixed;z-index:1000;right:16px;bottom:16px;display:flex;gap:6px;padding:6px;background:var(--cz-bg);
-  border:1px solid var(--cz-line2);border-radius:999px;box-shadow:var(--cz-shadow);animation:cz-in .2s ease-out both}
+  border:1px solid var(--cz-line2);border-radius:999px;box-shadow:var(--cz-shadow);animation:enter var(--dur-3) var(--ease-out) both}
 .cz-pill .cz-btn{border-radius:999px}
 
 /* sections: each one is its own chunky card */
-.cz-sec{margin-bottom:10px;border:1px solid var(--cz-line);border-radius:14px;background:var(--cz-card);transition:border-color .15s}
+.cz-sec{margin-bottom:10px;border:1px solid var(--cz-line);border-radius:14px;background:var(--cz-card);transition:border-color var(--dur-1)}
 .cz-sec[data-open=true]{border-color:var(--cz-line2)}
 .cz-sec-h{font-size:15px;font-weight:650}
 .cz-sec-btn{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;background:none;border:0;text-align:left;border-radius:13px}
@@ -162,10 +162,10 @@ const CSS = `
 .cz-sec-ico{flex:none;width:28px;height:28px;padding:6px;border-radius:10px;background:var(--cz-accent-soft);color:var(--cz-accent)}
 .cz-sec-title{flex:1;font-weight:650;font-size:15px}
 .cz-sec-meta{padding:1px 9px;border-radius:999px;background:var(--cz-sunk);font-size:12px;font-weight:600;color:var(--cz-ink);font-variant-numeric:tabular-nums}
-.cz-chev{flex:none;color:var(--cz-ink2);transition:transform .2s}
+.cz-chev{flex:none;color:var(--cz-ink2);transition:transform var(--dur-1)}
 .cz-sec[data-open=true] .cz-chev{transform:rotate(180deg)}
-.cz-sec-panel{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .24s ease,visibility 0s .24s}
-.cz-sec[data-open=true] .cz-sec-panel{grid-template-rows:1fr;visibility:visible;transition:grid-template-rows .24s ease,visibility 0s}
+.cz-sec-panel{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows var(--dur-2) var(--ease-out),visibility 0s var(--dur-2)}
+.cz-sec[data-open=true] .cz-sec-panel{grid-template-rows:1fr;visibility:visible;transition:grid-template-rows var(--dur-2) var(--ease-out),visibility 0s}
 .cz-sec-inner{min-height:0;overflow:hidden;margin:0 -4px;padding:0 18px}
 .cz-stack{display:flex;flex-direction:column;gap:14px;padding:2px 0 14px}
 .cz-grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -181,7 +181,7 @@ const CSS = `
 .cz-count{font-weight:550;color:var(--cz-ink2);font-variant-numeric:tabular-nums}
 .cz-count[data-warn]{color:var(--cz-danger)}
 .cz-input,.cz-select,.cz-textarea{width:100%;min-height:38px;padding:9px 12px;border:1px solid var(--cz-line);border-radius:12px;
-  background:var(--cz-sunk);font-weight:600;outline:0;transition:background .15s,border-color .15s,box-shadow .15s}
+  background:var(--cz-sunk);font-weight:600;outline:0;transition:background var(--dur-1),border-color var(--dur-1),box-shadow var(--dur-1)}
 .cz-input::placeholder,.cz-textarea::placeholder{color:var(--cz-ink3);font-weight:550}
 .cz-input:hover,.cz-select:hover,.cz-textarea:hover{border-color:var(--cz-line2)}
 .cz .cz-input:focus,.cz .cz-select:focus,.cz .cz-textarea:focus{outline:0;border-color:var(--cz-accent);box-shadow:0 0 0 4px var(--cz-ring)}
@@ -195,7 +195,7 @@ const CSS = `
 /* buttons */
 .cz-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:0 16px;border-radius:12px;
   border:1px solid var(--cz-line2);background:var(--cz-card);font-weight:650;white-space:nowrap;
-  transition:background .15s,filter .15s,border-color .15s,color .15s,transform .08s,box-shadow .08s}
+  transition:background var(--dur-1),filter var(--dur-1),border-color var(--dur-1),color var(--dur-1),transform var(--dur-1),box-shadow var(--dur-1)}
 .cz-btn:hover{background:var(--cz-hover);border-color:var(--cz-ink3)}
 .cz-btn:active:not(:disabled){transform:translateY(1px)}
 .cz-btn--primary:active:not(:disabled),.cz-btn--danger:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 color-mix(in srgb,var(--shade) 60%,transparent)}
@@ -215,7 +215,7 @@ const CSS = `
 .cz-file:has(input:focus-visible){outline:3px solid var(--cz-accent);outline-offset:2px}
 .cz-file[aria-disabled=true]{opacity:.5;pointer-events:none}
 .cz-ibtn{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:34px;height:34px;padding:0;
-  border:0;border-radius:10px;background:transparent;color:var(--cz-ink2);font-size:12px;font-weight:650;transition:background .15s,color .15s}
+  border:0;border-radius:10px;background:transparent;color:var(--cz-ink2);font-size:12px;font-weight:650;transition:background var(--dur-1),color var(--dur-1)}
 .cz-ibtn:hover:not(:disabled){background:var(--cz-hover);color:var(--cz-ink)}
 .cz-ibtn--danger:hover:not(:disabled){background:var(--cz-danger-soft);color:var(--cz-danger)}
 .cz-ibtn[data-armed]{padding:0 12px;background:var(--cz-danger);color:var(--cz-danger-ink)}
@@ -224,7 +224,7 @@ const CSS = `
 /* segmented, switch */
 .cz-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;background:var(--cz-sunk);border:1px solid var(--cz-line);border-radius:14px}
 .cz-seg-opt{position:relative;display:block}
-.cz-seg-opt span{display:block;padding:9px 8px;border-radius:10px;text-align:center;font-weight:650;color:var(--cz-ink2);cursor:pointer;transition:background .15s,color .15s}
+.cz-seg-opt span{display:block;padding:9px 8px;border-radius:10px;text-align:center;font-weight:650;color:var(--cz-ink2);cursor:pointer;transition:background var(--dur-1),color var(--dur-1)}
 .cz-seg-opt:hover span{color:var(--cz-ink);background:var(--cz-card)}
 .cz-seg-opt input:checked + span{background:var(--cz-fill);color:var(--cz-fill-ink)}
 .cz-seg-opt input:focus-visible + span{outline:3px solid var(--cz-accent);outline-offset:2px}
@@ -234,7 +234,7 @@ const CSS = `
 .cz-device .cz-label{display:none}
 .cz-prev{position:fixed;z-index:99;top:var(--cz-top);right:400px;bottom:0;width:390px;max-width:calc(100% - 400px);
   background:var(--cz-card);border-right:1px solid var(--cz-line2);overflow:hidden;
-  animation:cz-in .22s cubic-bezier(.2,.7,.2,1) both}
+  animation:enter var(--dur-3) var(--ease-out) both}
 .cz-prev iframe{display:block;width:390px;max-width:100%;height:100%;border:0;background:var(--cz-bg)}
 @media (min-width:1001px){body.cz-phone .page.editing{margin-right:790px}}
 @media (max-width:640px){
@@ -242,8 +242,8 @@ const CSS = `
   .cz-prev iframe{width:390px;max-width:100%;margin:0 auto}
 }
 .cz-switch{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:14px;border:1px solid var(--cz-line);background:var(--cz-sunk);cursor:pointer;font-weight:600}
-.cz-track{flex:none;position:relative;width:50px;height:28px;border-radius:999px;background:var(--cz-line2);transition:background .18s}
-.cz-track::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--cz-ink);box-shadow:0 2px 0 color-mix(in srgb,var(--shade) 35%,transparent);transition:transform .18s}
+.cz-track{flex:none;position:relative;width:50px;height:28px;border-radius:999px;background:var(--cz-line2);transition:background var(--dur-1)}
+.cz-track::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--cz-ink);box-shadow:0 2px 0 color-mix(in srgb,var(--shade) 35%,transparent);transition:transform var(--dur-1)}
 .cz-switch input:checked ~ .cz-track::after{background:var(--cz-fill-ink)}
 .cz-switch input:checked ~ .cz-track{background:var(--cz-fill)}
 .cz-switch input:checked ~ .cz-track::after{transform:translateX(22px)}
@@ -259,14 +259,14 @@ const CSS = `
 .cz-val{min-width:48px;text-align:right;font-weight:600;color:var(--cz-ink);font-variant-numeric:tabular-nums}
 
 /* colors */
-.cz-swatch{position:relative;flex:none;display:block;width:36px;height:36px;border-radius:50%;overflow:hidden;border:3px solid var(--cz-ink);box-shadow:0 0 0 2px color-mix(in srgb,var(--shade) 50%,transparent)}
+.cz-swatch{position:relative;flex:none;display:block;width:36px;height:36px;border-radius:50%;overflow:hidden;border:var(--bd) solid var(--cz-ink);box-shadow:0 0 0 2px color-mix(in srgb,var(--shade) 50%,transparent)}
 .cz-swatch:has(input:focus-visible){outline:3px solid var(--cz-accent);outline-offset:4px}
 .cz-swatch input{position:absolute;inset:-8px;width:calc(100% + 16px);height:calc(100% + 16px);padding:0;border:0;background:none;cursor:pointer;-webkit-appearance:none;appearance:none}
 .cz-swatch input::-webkit-color-swatch-wrapper{padding:0}
 .cz-swatch input::-webkit-color-swatch{border:0}
 .cz-swatch input::-moz-color-swatch{border:0}
 .cz-colors{display:flex;flex-direction:column;gap:2px}
-.cz-color{display:flex;align-items:center;gap:14px;padding:7px 8px;margin:0 -8px;border-radius:12px;cursor:pointer;transition:background .15s}
+.cz-color{display:flex;align-items:center;gap:14px;padding:7px 8px;margin:0 -8px;border-radius:12px;cursor:pointer;transition:background var(--dur-1)}
 .cz-color:hover{background:var(--cz-hover)}
 .cz-color-name{flex:1;font-weight:600}
 .cz-color-hex{font:700 12.5px ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 8px;border-radius:7px;background:var(--cz-sunk);color:var(--cz-ink2)}
@@ -284,7 +284,7 @@ const CSS = `
 .cz-presets{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 10px}
 .cz-preset{display:flex;flex-direction:column;gap:7px;min-width:0;padding:0;background:none;border:0;text-align:left;border-radius:14px}
 .cz-preset-tile{position:relative;display:flex;flex-direction:column;justify-content:center;aspect-ratio:4/3;padding:10px;border-radius:14px;
-  border:1px solid color-mix(in srgb,var(--cz-ink) 14%,transparent);transition:border-color .15s,transform .15s}
+  border:1px solid color-mix(in srgb,var(--cz-ink) 14%,transparent);transition:border-color var(--dur-1),transform var(--dur-1)}
 .cz-preset:hover .cz-preset-tile{transform:translateY(-2px);border-color:color-mix(in srgb,var(--cz-ink) 40%,transparent)}
 .cz-preset[aria-pressed=true] .cz-preset-tile{border-color:var(--cz-ink);box-shadow:0 0 0 3px var(--cz-accent),0 3px 0 3px color-mix(in srgb,var(--shade) 55%,transparent)}
 .cz-pv-card{display:flex;flex-direction:column;gap:5px;padding:8px;border-radius:8px}
@@ -294,10 +294,26 @@ const CSS = `
 .cz-preset-check{position:absolute;top:-7px;right:-7px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--cz-fill);color:var(--cz-fill-ink);border:1px solid var(--cz-bg)}
 .cz-preset-name{font-size:13px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
+/* phone layout: the same preset tiles, with a small drawing of each arrangement */
+.cz-layout-tile{justify-content:center;gap:3px;padding:9px;background:var(--cz-sunk)}
+.cz-layout-tile i{display:block;height:9px;border-radius:2px;background:color-mix(in srgb,var(--cz-ink) 30%,transparent)}
+.cz-layout-tile[data-layout=focused]{gap:2px}
+.cz-layout-tile[data-layout=stacked]{gap:8px}
+.cz-layout-tile[data-layout=media]{display:grid;grid-template-columns:1.1fr 1fr;gap:4px;align-content:center}
+.cz-layout-tile[data-layout=media] i:first-child{grid-row:span 2;height:auto;min-height:12px}
+.cz-layout-btn[aria-pressed=true] .cz-layout-tile{background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 3px var(--cz-ring),0 3px 0 3px color-mix(in srgb,var(--shade) 55%,transparent)}
+.cz-layout-btn[aria-pressed=true] .cz-layout-tile i{background:var(--on-accent)}
+.cz-layout-btn:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.cz-layout-btn:disabled{opacity:.55;cursor:not-allowed}
+.cz-layout-btn:disabled .cz-layout-tile{transform:none}
+.cz-layout-hint{font-size:11.5px;line-height:1.35;font-weight:550;color:var(--cz-ink2)}
+.cz-layout-btn[aria-pressed=true] .cz-layout-hint{color:var(--cz-ink)}
+.cz-layout-err{font-size:12.5px;line-height:1.5;font-weight:600;color:var(--cz-danger)}
+
 /* shape preview */
 .cz-radii{display:flex;align-items:center;gap:18px;padding:14px;border-radius:14px;border:1px solid var(--cz-line);background:var(--cz-sunk)}
-.cz-radii-frame{flex:none;display:grid;place-items:center;width:92px;height:72px;border:3px solid var(--cz-ink3);background:var(--cz-bg)}
-.cz-radii-card{display:grid;place-items:center;width:64px;height:44px;border:3px solid var(--cz-accent);background:var(--cz-accent-soft)}
+.cz-radii-frame{flex:none;display:grid;place-items:center;width:92px;height:72px;border:var(--bd) solid var(--cz-ink3);background:var(--cz-bg)}
+.cz-radii-card{display:grid;place-items:center;width:64px;height:44px;border:var(--bd) solid var(--cz-accent);background:var(--cz-accent-soft)}
 .cz-radii-chip{width:30px;height:16px;background:var(--cz-accent)}
 .cz-radii dl{display:grid;grid-template-columns:auto auto;gap:3px 16px;font-variant-numeric:tabular-nums}
 .cz-radii dt{color:var(--cz-ink2);font-weight:550}
@@ -312,7 +328,7 @@ const CSS = `
 .cz-item-bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .cz-item-type{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--cz-ink2)}
 .cz-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;background:var(--cz-card);border:1px solid var(--cz-line);font-size:11.5px;font-weight:650;color:var(--cz-ink)}
-.cz-item-main{display:flex;flex-direction:column;gap:10px;transition:opacity .15s}
+.cz-item-main{display:flex;flex-direction:column;gap:10px;transition:opacity var(--dur-1)}
 .cz-item[data-hidden] .cz-item-main{opacity:.5}
 .cz-actions{display:flex;align-items:center;gap:2px}
 .cz-add-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -327,7 +343,7 @@ const CSS = `
 .cz-prop-range .cz-val{min-width:46px}
 
 /* tags, links, chips */
-.cz-tags{display:flex;flex-wrap:wrap;gap:7px;padding:8px;border:1px solid var(--cz-line);border-radius:12px;background:var(--cz-sunk);cursor:text;transition:border-color .15s,box-shadow .15s}
+.cz-tags{display:flex;flex-wrap:wrap;gap:7px;padding:8px;border:1px solid var(--cz-line);border-radius:12px;background:var(--cz-sunk);cursor:text;transition:border-color var(--dur-1),box-shadow var(--dur-1)}
 .cz-tags:focus-within{border-color:var(--cz-accent);box-shadow:0 0 0 4px var(--cz-ring)}
 .cz-tags input{flex:1;min-width:90px;height:30px;padding:0 4px;background:none;border:0;outline:0;font-weight:600}
 .cz .cz-tags input:focus-visible{outline:0}
@@ -352,7 +368,7 @@ const CSS = `
 .cz-thumb img{max-width:100%;max-height:100%;object-fit:contain}
 .cz-thumb[aria-pressed=true]{border-color:var(--cz-accent);box-shadow:0 0 0 3px var(--cz-ring)}
 .cz-pgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.cz-photo{display:flex;flex-direction:column;gap:8px;min-width:0;padding:8px;border:1px solid var(--cz-line);border-radius:14px;background:var(--cz-bg);transition:border-color .12s,opacity .12s}
+.cz-photo{display:flex;flex-direction:column;gap:8px;min-width:0;padding:8px;border:1px solid var(--cz-line);border-radius:14px;background:var(--cz-bg);transition:border-color var(--dur-1),opacity var(--dur-1)}
 .cz-photo[data-drag]{opacity:.45}
 .cz-photo[data-over]{border-color:var(--cz-accent);box-shadow:0 0 0 3px var(--cz-ring)}
 .cz-photo-tile{position:relative;display:grid;place-items:center;aspect-ratio:1;overflow:hidden;border-radius:9px;background:var(--cz-sunk);color:var(--cz-ink3);cursor:grab}
@@ -1071,12 +1087,46 @@ function ThemeFileSection({ ctx }) {
   );
 }
 
-/** Phone theme: only the background image and base text size may differ (the accent is shared). */
+/** The owner's phone layout: one choice, saved on the profile with the phone theme, so every
+ *  visitor sees it. The tiles are disabled while the saved profile loads, and the last good choice
+ *  stays on screen when a save fails. */
+function PhoneLayoutSection({ ctx }) {
+  const { phoneTheme, setPhoneTheme, busy, layoutError } = ctx;
+  const loading = phoneTheme == null;              // the saved profile is still loading
+  const current = layoutFromTheme(phoneTheme);     // no saved layout = Focused
+  return (
+    <Section title="Layout" icon={Layout}>
+      <p className="cz-hint">How everyone sees your profile on a phone. A visitor can still pick another one for their own screen.</p>
+      <div className="cz-presets" role="group" aria-label="Phone layout">
+        {PHONE_PRESETS.map((p) => {
+          const active = current === p.id;
+          return (
+            <button key={p.id} type="button" className="cz-preset cz-layout-btn" aria-pressed={active}
+              aria-label={`${p.label}: ${p.hint}`} disabled={loading || busy}
+              onClick={() => setPhoneTheme({ layout: p.id })}>
+              <span className="cz-preset-tile cz-layout-tile" data-layout={p.id} aria-hidden="true">
+                <i /><i /><i />
+                {active && !loading && <span className="cz-preset-check"><Check size={11} weight="bold" aria-hidden="true" /></span>}
+              </span>
+              <span className="cz-preset-name">{p.label}</span>
+              <span className="cz-layout-hint">{p.hint}</span>
+            </button>
+          );
+        })}
+      </div>
+      {loading && <p className="cz-hint" role="status">Loading your phone layout…</p>}
+      {layoutError && <p className="cz-layout-err" role="status">{layoutError}</p>}
+    </Section>
+  );
+}
+
+/** Phone theme: only the background image, base text size and layout may differ (the accent is shared). */
 function PhoneThemeTab({ ctx }) {
   const { phoneTheme, setPhoneTheme, unsetPhoneTheme } = ctx;
   return (
     <>
       <p className="cz-hint">These change how your profile looks on a phone only. Colors, fonts and shape stay the same everywhere.</p>
+      <PhoneLayoutSection ctx={ctx} />
       <BackgroundSection ctx={ctx} scope="phone" />
       <Section title="Text size" icon={TextAa}>
         <Select label="Base text size" value={phoneTheme?.font_size || ''}
@@ -1178,58 +1228,42 @@ function ContentTab({ ctx }) {
 }
 
 function StickersSection({ ctx }) {
-  const { stickers, s, sel, setSel, setCard, topZ, img, busy, addSticker, deleteSticker, th, draft, device, narrow, setPhoneLayout } = ctx;
+  const { stickers, s, sel, setSel, setCard, topZ, phoneTopZ, img, busy, addSticker, deleteSticker, th, device, setPhoneLayout } = ctx;
   const phone = device === 'phone';
-  const anchors = [['avatar', 'Avatar'], ['nameplate', 'Name box'], ['player', 'Music player'], ['actions', 'Buttons (Message / Report)'], ['frame', 'Page (outside the border)'], ...draft.cards.filter((x) => x.visible && isFlow(x)).map((x) => [x.id, x.title || x.type])];
-  const flowCards = draft.cards.filter((x) => x.visible && isFlow(x)).map((x) => [x.id, x.title || x.type]);
   const m = s ? stickerModel(s, th) : null;
   const pl = s ? (s.phone_layout || {}) : {};
+  // The Size slider reads and writes the free model's w (% of the phone page): 1.0x = STICKER_SIZE_BASE.
+  const sizeX = (w) => Math.min(4, Math.max(0.5, Math.round(((typeof w === 'number' && w > 0 ? w : STICKER_SIZE_BASE) / STICKER_SIZE_BASE) * 10) / 10));
   return (
     // key re-opens this section whenever a sticker gets selected on the page
     <Section key={sel ? 'sel' : 'idle'} title="Stickers" icon={Sticker} meta={stickers.length || undefined}>
       <FilePick disabled={busy} block onFiles={(fs) => addSticker(fs[0])}>Add a sticker</FilePick>
-      {stickers.length === 0 && <Empty icon={Sticker}>Stickers are small images you can place anywhere on your profile.</Empty>}
+      {phone
+        ? <p className="cz-hint">Drag a sticker anywhere on the phone page. Drag its corner to resize, or use the slider.</p>
+        : <p className="cz-hint">Drag a sticker to move it, drag its corner dot to resize. It gets pinned to the card or avatar highlighted while you drag, so it keeps its spot on phones and laptops.</p>}
       {stickers.length > 0 && (
-        <>
-          {phone
-            ? <p className="cz-hint">{narrow
-              ? 'Set where a sticker hangs, its edge and its size on a phone with these controls.'
-              : 'Drag a sticker in the preview to set its phone position. These controls set its card, edge and size.'}</p>
-            : <p className="cz-hint">Drag a sticker to move it, drag its corner dot to resize. It gets pinned to the card or avatar highlighted while you drag, so it keeps its spot on phones and laptops.</p>}
-          <div className="cz-thumbs">
-            {stickers.map((c, n) => (
-              <button key={c.id} type="button" className="cz-thumb" aria-pressed={c.id === sel} aria-label={`Select sticker ${n + 1}`} onClick={() => setSel(c.id)}>
-                {img[c.content.images?.[0]] && <img src={img[c.content.images[0]]} alt="" />}
-              </button>
-            ))}
-          </div>
-        </>
+        <div className="cz-thumbs">
+          {stickers.map((c, n) => (
+            <button key={c.id} type="button" className="cz-thumb" aria-pressed={c.id === sel} aria-label={`Select sticker ${n + 1}`} onClick={() => setSel(c.id)}>
+              {img[c.content.images?.[0]] && <img src={img[c.content.images[0]]} alt="" />}
+            </button>
+          ))}
+        </div>
       )}
       {s ? (phone ? (
         <div className="cz-item">
-          <Select label="Pinned to" value={pl.pin?.card && flowCards.some(([id]) => id === pl.pin.card) ? pl.pin.card : ''}
-            onChange={(e) => setPhoneLayout(s.id, { pin: { card: e.target.value || null, v: pl.pin?.v === 'b' ? 'b' : 't' } })}>
-            <option value="">Top of the page</option>
-            {flowCards.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-          </Select>
-          <Select label="Edge" value={pl.pin?.v === 'b' ? 'b' : 't'}
-            onChange={(e) => setPhoneLayout(s.id, { pin: { card: pl.pin?.card ?? null, v: e.target.value } })}>
-            <option value="t">Top of card</option>
-            <option value="b">Bottom of card</option>
-          </Select>
-          <Range label="Size" display={`${(pl.scale ?? 1).toFixed(1)}×`} min={0.2} max={5} step={0.1} value={Number(pl.scale ?? 1)}
-            onChange={(n) => setPhoneLayout(s.id, { scale: n })} />
+          <Range label="Size" display={`${sizeX(pl.w).toFixed(1)}×`} min={0.5} max={4} step={0.1} value={sizeX(pl.w)}
+            onChange={(n) => setPhoneLayout(s.id, { w: Math.round(n * STICKER_SIZE_BASE * 100) / 100 })} />
           <div className="cz-item-bar">
-            <span className="cz-hint">Deleting removes the sticker from every layout.</span>
+            <span className="cz-actions">
+              <button type="button" className="cz-btn cz-btn--sm" onClick={() => setPhoneLayout(s.id, { z: phoneTopZ + 1 })}><ArrowLineUp size={14} weight="bold" aria-hidden="true" />Front</button>
+              <button type="button" className="cz-btn cz-btn--sm" onClick={() => setPhoneLayout(s.id, { z: 0 })}><ArrowLineDown size={14} weight="bold" aria-hidden="true" />Back</button>
+            </span>
             <DangerButton label="Delete sticker" disabled={busy} onConfirm={() => deleteSticker(s)} />
           </div>
         </div>
       ) : (
         <div className="cz-item">
-          <Select label="Pinned to" value={m.card && anchors.some(([id]) => id === m.card) ? m.card : ''} onChange={(e) => { const at = e.target.value && pinTo(s, e.target.value, th); if (at) setCard(s.id, withModel(s, th, at)); }}>
-            {!(m.card && anchors.some(([id]) => id === m.card)) && <option value="">Top of the cards</option>}
-            {anchors.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-          </Select>
           <Range label="Rotate" display={`${s.rotation}°`} min={-180} max={180} value={s.rotation} onChange={(n) => setCard(s.id, { rotation: n })} />
           <Range label="Size" display={`${Math.round(m.w / 10)}%`} min={40} max={600} value={m.w} onChange={(n) => setCard(s.id, withModel(s, th, { w: n, h: Math.round((n * m.h) / m.w) }))} />
           <div className="cz-item-bar">
@@ -1280,6 +1314,7 @@ export default function Customizer({ draft, setDraft, onClose, reload, sel, setS
   const [device, setDevice] = useState(() => (narrow ? 'phone' : 'desktop'));   // 'desktop' | 'phone'
   const [phoneTheme, setPhoneThemeState] = useState(null); // working phone_theme (null while loading)
   const phoneThemeOrig = useRef(null);                     // saved phone_theme, for cleanup + dirty
+  const [layoutErr, setLayoutErr] = useState('');          // a failed phone-theme save: the choice stays, visitors keep the last saved one
   const prevRef = useRef(null);                            // the phone preview iframe
   const prevTimers = useRef([]);                           // pending "send the draft again" timers for a preview that is still booting
   const bodyRef = useRef(null);
@@ -1318,8 +1353,10 @@ export default function Customizer({ draft, setDraft, onClose, reload, sel, setS
       setDraft((d) => {
         const card = d.cards.find((c) => c.id === data.id);
         if (!card || card.type !== 'sticker') return d;
+        // The preview reports the sticker's WHOLE free layout ({ x, y, w, rot, z }, plus visible when it is
+        // hidden on the phone), so it replaces the stored one: no old anchored key is left behind.
         const layout = cleanPhoneLayout(card, data.phone_layout);   // the preview is not the trust boundary: clamp it like a saved value
-        return { ...d, cards: d.cards.map((c) => (c.id === card.id ? { ...c, phone_layout: { ...(c.phone_layout || {}), ...layout } } : c)) };
+        return { ...d, cards: d.cards.map((c) => (c.id === card.id ? { ...c, phone_layout: layout } : c)) };
       });
     };
     window.addEventListener('message', onMessage);
@@ -1332,10 +1369,12 @@ export default function Customizer({ draft, setDraft, onClose, reload, sel, setS
   const stickers = draft.cards.filter((c) => c.type === 'sticker');
   const s = stickers.find((c) => c.id === sel);
   const topZ = Math.max(0, ...stickers.map((c) => c.z));
+  const phoneTopZ = Math.max(0, ...stickers.map((c) => phoneStickerLayout(c.phone_layout, c).z));   // stacking order on the phone page
   const phonePayload = useMemo(() => ({
     type: 'fiiyou:phone-draft',
     cards: draft.cards.map((c) => ({ id: c.id, phone_layout: c.phone_layout || {} })),
     phone_theme: phoneTheme || {},
+    music_cover: (draft.fields.music || {}).cover || '',   // the cover being edited ('' = none), so the phone preview shows it before Save
   }), [draft, phoneTheme]);
   const phonePayloadRef = useRef(phonePayload);
   phonePayloadRef.current = phonePayload;   // the preview may finish loading after a later edit: send the latest draft, not the one it mounted with
@@ -1373,7 +1412,15 @@ export default function Customizer({ draft, setDraft, onClose, reload, sel, setS
   // Phone-only draft updates: never touch the desktop fields (x/y/w/h/z/rotation/visible/order).
   const setPhoneTheme = (patch) => setPhoneThemeState((pt) => ({ ...(pt || {}), ...patch }));
   const unsetPhoneTheme = (key) => setPhoneThemeState((pt) => { const n = { ...(pt || {}) }; delete n[key]; return n; });
-  const setPhoneLayout = (id, patch) => setDraft((d) => ({ ...d, cards: d.cards.map((c) => (c.id === id ? { ...c, phone_layout: { ...(c.phone_layout || {}), ...patch } } : c)) }));
+  // Phone-only draft updates: never touch the desktop fields (x/y/w/h/z/rotation/visible/order). A sticker's
+  // phone layout is the FREE model, cleaned like a saved value, so no old anchored key (pin / scale / edge)
+  // survives a change here and every save writes the same shape the database validates.
+  const setPhoneLayout = (id, patch) => setDraft((d) => ({ ...d, cards: d.cards.map((c) => {
+    if (c.id !== id) return c;
+    if (c.type !== 'sticker') return { ...c, phone_layout: { ...(c.phone_layout || {}), ...patch } };
+    const base = isLegacyStickerLayout(c.phone_layout) ? {} : (c.phone_layout || {});   // an old anchored layout is replaced, not merged
+    return { ...c, phone_layout: cleanPhoneLayout(c, { ...base, ...patch }) };
+  }) }));
   const movePhone = (id, dir) => setDraft((d) => {
     const sorted = d.cards.filter(isFlow).sort((a, b) => phoneOrderOf(d.cards, a) - phoneOrderOf(d.cards, b));
     const i = sorted.findIndex((c) => c.id === id);
@@ -1406,7 +1453,13 @@ export default function Customizer({ draft, setDraft, onClose, reload, sel, setS
 
   const save = () => run(async () => {
     await profiles.updateMyProfile({ ...draft.fields, theme: draft.theme, custom_css: draft.css });
-    if (phoneTheme) await profiles.updateMyPhoneTheme(phoneTheme);
+    if (phoneTheme) {
+      try { await profiles.updateMyPhoneTheme(phoneTheme); setLayoutErr(''); }
+      catch (e) {
+        setLayoutErr('Your phone settings, including the layout, could not be saved, so visitors still see the last saved version.');
+        throw e;
+      }
+    }
     await friends.setTopFriends(draft.top);
     if (draft.origBg && draft.origBg !== draft.theme.bg_image) media.deleteImage(draft.origBg).catch(() => {});
     if (draft.origFont && draft.origFont !== draft.theme.font_file) media.deleteFont(draft.origFont).catch(() => {});
@@ -1452,9 +1505,11 @@ export default function Customizer({ draft, setDraft, onClose, reload, sel, setS
     // Compressed first (max 420 px, ~45 KB WebP, transparency kept), and sized from the picture that is really stored.
     const { path, width, height } = await media.uploadSticker(file);
     const w = 150, h = clamp(Math.round((w * height) / width), 40, 2000);           // units: 150 = 15% of the cards column
-    const first = draft.cards.find((x) => x.visible && isFlow(x));                  // new stickers start pinned to the first card
+    const first = draft.cards.find((x) => x.visible && isFlow(x));                  // the desktop page pins it to the first card
     const c = await cardsApi.createCard({ type: 'sticker', content: { images: [path], at: { card: first?.id || null, v: 't' } }, x: 40, y: 40, w, h, z: topZ + 1 });
-    setDraft((d) => ({ ...d, cards: [...d.cards, c] }));
+    // The phone page is free: a new sticker starts in the middle of it at 1.0x, ready to be dragged.
+    const phone_layout = { x: 50, y: 50, w: STICKER_SIZE_BASE, rot: 0, z: phoneTopZ + 1 };
+    setDraft((d) => ({ ...d, cards: [...d.cards, { ...c, phone_layout }] }));
     setSel(c.id);
   });
   // Deleting a sticker happens at once, in the database and in storage (a sticker is created at once too, see addSticker), after the two-step
@@ -1490,10 +1545,10 @@ export default function Customizer({ draft, setDraft, onClose, reload, sel, setS
 
   // Everything the tabs need, in one bundle.
   const ctx = {
-    draft, setDraft, th, r, stickers, s, sel, setSel, topZ, photos, photoLimit, img, fl, locs, busy,
+    draft, setDraft, th, r, stickers, s, sel, setSel, topZ, phoneTopZ, photos, photoLimit, img, fl, locs, busy,
     setTheme, setField, setMusic, setCard, drop, move, moveTop, setRule, setProp, dropProp,
     run, reload, notify, addCard, addSticker, deleteSticker, addPhotos, movePhoto, goTab: setTab, onClose,
-    device, narrow, phoneTheme, setPhoneTheme, unsetPhoneTheme, phoneThemeOrig, setPhoneLayout, movePhone,
+    device, narrow, phoneTheme, setPhoneTheme, unsetPhoneTheme, phoneThemeOrig, setPhoneLayout, movePhone, layoutErr,
   };
 
   // ── tabs: arrow keys move between them ─────────────────────────────────

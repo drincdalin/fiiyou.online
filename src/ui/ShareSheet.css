@@ -7,17 +7,18 @@
   padding: env(safe-area-inset-top, 0) 0 0; font-family: var(--ui-font, system-ui, sans-serif);
 }
 .ss-sheet {
+  /* max-height includes the padding and the border, so the sheet's top is never pushed above the viewport */
+  box-sizing: border-box;
   width: min(820px, 100%); max-height: 100dvh; display: flex; flex-direction: column; gap: 18px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
   background: var(--ss-bg); color: var(--ss-fg); border: 1px solid var(--ss-line2); border-bottom: 0; border-radius: 24px 24px 0 0;
-  padding: 18px 18px calc(18px + var(--sab, 0px)); animation: ss-in 0.22s var(--ease, ease-out);
+  padding: 18px 18px calc(18px + var(--sab, 0px)); animation: enter var(--dur-3) var(--ease-out);
 }
-@keyframes ss-in { from { opacity: 0; transform: translateY(14px); } }
 @media (min-width: 720px) { .ss-backdrop { align-items: center; padding: 16px; } .ss-sheet { border-radius: 24px; border-bottom: 1px solid var(--ss-line2); max-height: calc(100dvh - 32px); padding: 22px 24px 24px; } }
 
 .ss-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .ss-head h2 { margin: 0; font-size: 1.125rem; font-weight: 700; }
 .ss-head p { margin: 2px 0 0; font-size: 0.875rem; color: var(--ss-soft); }
-.ss-x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; cursor: pointer; background: none; color: var(--ss-fg); border: 1px solid var(--ss-line2); border-radius: 50%; transition: background 0.15s, border-color 0.15s; }
+.ss-x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; cursor: pointer; background: none; color: var(--ss-fg); border: 1px solid var(--ss-line2); border-radius: var(--rad-m, 12px); transition: background var(--dur-1), border-color var(--dur-1); }
 .ss-x:hover { background: var(--ss-raise); border-color: var(--ss-accent); }
 
 .ss-body { display: flex; flex-direction: column; gap: 18px; min-height: 0; }
@@ -28,16 +29,76 @@
 .ss-stage {
   --ss-h: min(46dvh, 480px);                                   /* --ss-ar is a plain number (w / h): the stage keeps the image's real ratio */
   position: relative; aspect-ratio: var(--ss-ar, 0.5625); height: auto; width: min(100%, calc(var(--ss-h) * var(--ss-ar, 0.5625)));
-  border-radius: 16px; overflow: hidden; background: var(--ss-raise); border: 1px solid var(--ss-line2);
+  border-radius: var(--rad-m, 12px); overflow: hidden; background: var(--ss-raise); border: 1px solid var(--ss-line2);
 }
 @media (min-width: 720px) { .ss-stage { --ss-h: min(70dvh, 620px); } }
-.ss-stage img { display: block; width: 100%; height: 100%; object-fit: contain; transition: opacity 0.2s, filter 0.2s; }
+.ss-stage img { display: block; width: 100%; height: 100%; object-fit: contain; transition: opacity var(--dur-1), filter var(--dur-1); }
 .ss-stage img.dim { opacity: 0.3; filter: blur(3px); }
 .ss-state { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 12px; align-items: center; justify-content: center; font-size: 0.875rem; color: var(--ss-soft); text-align: center; padding: 16px; }
 .ss-state.err { color: var(--red, #ff6b6b); }
 .ss-spin { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--ss-line2); border-top-color: var(--ss-accent); animation: ss-rot 0.8s linear infinite; }
 @keyframes ss-rot { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ss-spin { animation-duration: 2.4s; } .ss-stage img { transition: none; } .ss-sheet { animation: none; } }
+
+/* the field picker: three buttons, the chosen one filled with the accent */
+.ss-bgs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ss-bg {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-height: 56px; min-width: 0; padding: 8px 12px; cursor: pointer; text-align: left;
+  font: inherit; color: var(--ss-fg); background: none; border: 1px solid var(--ss-line2); border-radius: var(--rad-m, 12px);
+  transition: background var(--dur-1), border-color var(--dur-1);
+}
+.ss-bg b { font-size: 0.8125rem; font-weight: 600; }
+.ss-bg small { font-size: 0.6875rem; line-height: 1.3; color: var(--ss-soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ss-bg:hover { border-color: var(--accent, var(--ss-accent)); }
+.ss-bg.on { background: var(--accent, var(--ss-accent)); border-color: var(--accent, var(--ss-accent)); color: var(--on-accent, #111); }
+.ss-bg.on small { color: var(--on-accent, #111); opacity: 0.8; }
+@media (prefers-reduced-motion: reduce) { .ss-bg { transition: none; } }
+.ss-bg:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 2px; }
+
+/* the track card's field: Cover / Mono (two buttons, not three), then the six mono tints in a row of circles */
+.ss-bgs-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ss-tints { display: flex; flex-direction: column; gap: 8px; }
+.ss-tints-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.ss-tint {
+  width: 40px; height: 40px; padding: 0; cursor: pointer; border-radius: 50%;
+  border: 1px solid var(--ss-line2); transition: box-shadow var(--dur-1), border-color var(--dur-1);
+}
+.ss-tint:hover { border-color: var(--accent-fg, var(--ss-accent)); }
+.ss-tint.on { box-shadow: 0 0 0 2px var(--accent-fg, var(--ss-accent)); }
+.ss-tint:focus-visible { outline: var(--focus-w, 2px) solid var(--accent-fg, var(--ss-accent)); outline-offset: var(--focus-off, 2px); }
+@media (prefers-reduced-motion: reduce) { .ss-tint { transition: none; } }
+
+/* ---- stickers on the say-hi card: select, drag, resize, remove before the image is made ---- */
+.ss-stick-layer { position: absolute; inset: 0; pointer-events: none; }
+.ss-stick {
+  position: absolute; margin: 0; padding: 0; border: 0; background: none; cursor: grab; pointer-events: auto;
+  touch-action: none; transform-origin: 50% 50%; border-radius: var(--rad-m, 12px);
+}
+.ss-stick:active { cursor: grabbing; }
+.ss-stick.on, .ss-stick:focus-visible { outline: var(--focus-w, 2px) solid var(--accent-fg, var(--ss-accent)); outline-offset: var(--focus-off, 2px); }
+.ss-stick-grip {
+  position: absolute; display: none; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 50%;
+  background: var(--ss-bg); border: 2px solid var(--accent-fg, var(--ss-accent)); color: var(--accent-fg, var(--ss-accent));
+  font: 700 14px/1 var(--ui-font, system-ui, sans-serif);
+}
+.ss-stick.on .ss-stick-grip { display: grid; }
+.ss-stick-grip { right: -12px; bottom: -12px; cursor: nwse-resize; }
+.ss-stick-grip::before { content: ''; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translate(-1px, -1px); }
+
+/* the selected sticker's panel: one plain Remove, and a Reset to the profile's layout */
+.ss-stickers { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--ss-line2); border-radius: var(--rad-m, 12px); }
+.ss-stickers-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ss-stickers-label { margin: 0; font-size: 0.8125rem; font-weight: 600; color: var(--ss-fg); }
+.ss-stickers-actions { display: flex; flex: none; gap: 6px; }
+.ss-mini {
+  font: inherit; font-size: 0.8125rem; font-weight: 600; min-height: 40px; padding: 0 12px; cursor: pointer;
+  color: var(--ss-fg); background: none; border: 1px solid var(--ss-line2); border-radius: var(--rad-m, 12px);
+  transition: background var(--dur-1), border-color var(--dur-1);
+}
+.ss-mini:hover:not(:disabled) { background: var(--ss-raise); border-color: var(--ss-accent); }
+.ss-mini:disabled { opacity: 0.45; cursor: default; }
+.ss-mini:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 2px; }
+.ss-stickers-note { margin: 0; font-size: 0.75rem; line-height: 1.45; color: var(--ss-soft); }
 
 /* ---- controls ---- */
 .ss-side { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
@@ -48,7 +109,7 @@
 .ss-tabs::-webkit-scrollbar { display: none; }
 .ss-tab {
   flex: none; text-align: left; display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 44px; cursor: pointer; font: inherit; color: var(--ss-fg);
-  background: none; border: 1px solid var(--ss-line2); border-radius: 999px; padding: 8px 16px; transition: background 0.15s, border-color 0.15s;
+  background: none; border: 1px solid var(--ss-line2); border-radius: var(--rad-m, 12px); padding: 8px 16px; transition: background var(--dur-1), border-color var(--dur-1);
 }
 .ss-tab b { font-size: 0.875rem; font-weight: 600; }
 .ss-tab small { display: none; font-size: 0.8125rem; color: var(--ss-soft); font-weight: 400; line-height: 1.35; }
@@ -57,19 +118,35 @@
 .ss-hint { margin: -4px 0 0; font-size: 0.875rem; color: var(--ss-soft); }
 @media (min-width: 720px) {
   .ss-tabs { flex-direction: column; overflow: visible; gap: 6px; }
-  .ss-tab { border-radius: 14px; padding: 10px 14px; }
+  .ss-tab { border-radius: var(--rad-m, 12px); padding: 10px 14px; }
   .ss-tab small { display: block; }
   .ss-hint { display: none; }
 }
 
 .ss-pick { display: flex; flex-direction: column; gap: 6px; font-size: 0.875rem; color: var(--ss-soft); }
-.ss-pick select { background: var(--ss-raise); color: var(--ss-fg); border: 1px solid var(--ss-line2); border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 0.875rem; max-width: 100%; }
+.ss-pick select { background: var(--ss-raise); color: var(--ss-fg); border: 1px solid var(--ss-line2); border-radius: var(--rad-m, 12px); padding: 10px 12px; font: inherit; font-size: 0.875rem; max-width: 100%; }
+
+/* the "@handle" font picker: each choice prints the sample in its own face; the active one is the accent fill */
+.ss-fonts { display: flex; flex-direction: column; gap: 8px; }
+.ss-fonts-label { margin: 0; font-size: 0.8125rem; font-weight: 600; color: var(--ss-soft); }
+.ss-fonts-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ss-font {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; min-width: 0; padding: 6px 12px; cursor: pointer;
+  font: inherit; color: var(--ss-fg); background: none; border: 1px solid var(--ss-line2); border-radius: var(--rad-m, 12px);
+  transition: background var(--dur-1), border-color var(--dur-1);
+}
+.ss-font-sample { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.125rem; line-height: 1.25; }
+.ss-font-name { font: 500 0.75rem/1.25 var(--ui-font, system-ui, sans-serif); color: var(--ss-soft); }
+.ss-font:hover { background: var(--ss-raise); border-color: var(--ss-accent); }
+.ss-font.on { background: var(--ss-accent); border-color: var(--ss-accent); color: var(--ss-on-accent); }
+.ss-font.on .ss-font-name { color: var(--ss-on-accent); }
+@media (prefers-reduced-motion: reduce) { .ss-font { transition: none; } }
 
 /* format picker: Story / Feed. Both choices are 44px tall, so they are as easy to hit as the action buttons. */
 .ss-format { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ss-fmt {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 14px; cursor: pointer;
-  font: inherit; color: var(--ss-fg); background: none; border: 1px solid var(--ss-line2); border-radius: 12px; transition: background 0.15s, border-color 0.15s;
+  font: inherit; color: var(--ss-fg); background: none; border: 1px solid var(--ss-line2); border-radius: var(--rad-m, 12px); transition: background var(--dur-1), border-color var(--dur-1);
 }
 .ss-fmt b { font-size: 0.875rem; font-weight: 600; }
 .ss-fmt small { font-size: 0.8125rem; color: var(--ss-soft); }
@@ -83,7 +160,7 @@
 .ss-actions .wide { grid-column: 1 / -1; }
 .ss-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; font: inherit; font-size: 0.9rem; font-weight: 600; min-width: 0; min-height: 44px; padding: 0 12px;
-  white-space: nowrap; border: 1px solid var(--ss-line2); background: none; color: var(--ss-fg); border-radius: 999px; transition: background 0.15s, border-color 0.15s, filter 0.15s;
+  white-space: nowrap; border: 1px solid var(--ss-line2); background: none; color: var(--ss-fg); border-radius: var(--rad-m, 12px); transition: background var(--dur-1), border-color var(--dur-1), filter var(--dur-1);
 }
 .ss-btn:hover:not(:disabled) { background: var(--ss-raise); border-color: var(--ss-accent); }
 .ss-btn.primary { background: var(--ss-accent); border-color: var(--ss-accent); color: var(--ss-on-accent); font-weight: 700; }
@@ -91,4 +168,4 @@
 .ss-btn:disabled { opacity: 0.5; cursor: default; }
 .ss-note { margin: 0; min-height: 1.3em; display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; text-align: center; font-size: 0.875rem; color: var(--ss-soft); user-select: text; }
 .ss-note.bad { color: var(--red, #ff6b6b); }
-.ss-btn:focus-visible, .ss-tab:focus-visible, .ss-fmt:focus-visible, .ss-x:focus-visible, .ss-pick select:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 2px; }
+.ss-btn:focus-visible, .ss-tab:focus-visible, .ss-fmt:focus-visible, .ss-x:focus-visible, .ss-font:focus-visible, .ss-pick select:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 2px; }

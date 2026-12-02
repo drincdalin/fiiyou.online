@@ -60,7 +60,7 @@
 :where(button, a, [role=button], .badge, .chip, .dotb) > svg { flex: none; display: block; }
 
 /* ---------- 3. press feedback ---------- */
-.locpick, .pweye, .lpclear, .mclear, .authtabs button { transition: background-color var(--dur-1, 150ms) var(--ease-out, ease), border-color var(--dur-1, 150ms) var(--ease-out, ease), color var(--dur-1, 150ms) var(--ease-out, ease), transform var(--dur-1, 150ms) var(--ease-out, ease); }
+.locpick, .pweye, .lpclear, .mclear, .authtabs button { transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out); }
 :is(.locpick, .lpclear, .mclear, .filebtn, .chip, .seg button, .tabs button, .like, .mheart, .authtabs button):active:not(:disabled):not(.frame *) { transform: scale(var(--press)); }
 .pweye:active { transform: translateY(-50%) scale(var(--press)); }   /* it is centred with a transform, so the press has to keep that */
 :is(.primary, .ghost):active:not(:disabled):not([aria-busy=true]):not(.frame *) { transform: scale(var(--press)); }
@@ -80,29 +80,27 @@
 /* ---------- 5. calm reveal under tab bars ----------
    Content that mounts under a tab bar or segmented control fades up a few pixels. 'backwards' (not 'both') leaves no transform
    behind afterwards, so popups and fixed children inside are never trapped by a transformed parent. */
-@keyframes fy-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.tabs + :is(div, ul, section, form), .seg + :is(div, ul, section, form) { animation: fy-rise var(--dur-3, 250ms) var(--ease-out, ease) backwards; }
+.tabs + :is(div, ul, section, form), .seg + :is(div, ul, section, form) { animation: enter var(--dur-3) var(--ease-out) backwards; }
 
 /* a theme switch (onboarding or the editor) fades colours instead of snapping them */
 html.fy-theme-fade, html.fy-theme-fade *, html.fy-theme-fade *::before, html.fy-theme-fade *::after {
-  transition: background-color .28s var(--ease-out, ease), border-color .28s var(--ease-out, ease), color .28s var(--ease-out, ease), box-shadow .28s var(--ease-out, ease) !important;
+  transition: background-color var(--dur-3) var(--ease-out), border-color var(--dur-3) var(--ease-out), color var(--dur-3) var(--ease-out), box-shadow var(--dur-3) var(--ease-out) !important;
 }
 
 /* ---------- 6. navbar stays put ----------
    a. The page scrollbar comes and goes between views (a long feed, then a short list). On desktop that resizes the viewport and nudges
       everything that is centred, the navbar included. The gutter is now always reserved, so nothing moves when you switch screens.
-   b. On a phone both the button and the icon pill scaled on press (a double transform). Now only the pill does, once. */
+   b. Nothing in the bar scales or slides, on hover or on press: the icon pill changes colour only. */
 html { scrollbar-gutter: stable; }
 .nav .navlinks > button:active, .nav .more > .avbtn:active { transform: none; }
-.nav .navlinks > button:active .navicw { transform: scale(.92); }
-.nav .navlinks .navicw { transition: background .22s var(--ease-out, ease), color .22s var(--ease-out, ease), transform .14s var(--ease-out, ease), box-shadow .22s var(--ease-out, ease); }
+.nav .navlinks .navicw { transition: background var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out); }
 
 /* "check your inbox" after sign-up */
 .authsent { text-align: center; justify-items: center; }
 .authsent h2 { margin: 0; font-size: var(--fs-2xl); letter-spacing: -.02em; outline: none; }
 .authsent p { margin: 0; max-width: 34ch; text-wrap: balance; overflow-wrap: anywhere; }
 .authsent .wide { width: 100%; }
-.sentic { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: var(--on-accent); animation: fy-rise var(--dur-3) var(--ease-out) backwards; }
+.sentic { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: var(--on-accent); animation: enter var(--dur-3) var(--ease-out) backwards; }
 .sentic svg { flex: none; }
 
 /* ---------- 7. your own profile: the Customize / Share / Your posts row ----------

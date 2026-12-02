@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { cleanPhoneLayout, cleanPhoneTheme } from '../lib/phoneLayout.js';
+import { layoutFromTheme } from '../lib/phonePreset.js';
 
 const PHONE_MEDIA = '(max-width: 700px)';
+// A stored media path (<owner uuid>/<file>.<ext>), the same shape phoneLayout.js checks before a value is used or saved.
+const MEDIA_PATH = /^[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,80}$/;
 
 const phoneMq = () => (typeof matchMedia === 'function' ? matchMedia(PHONE_MEDIA) : null);
 
@@ -71,8 +74,9 @@ export function usePhoneView() {
  *  document runs inside an iframe; a message is accepted only from our own origin and from
  *  the parent frame, and every value is cleaned with the same normalisers used for saved
  *  data (bad values are dropped, never thrown). Returns
- *  { cards: { [cardId]: phone_layout }, phoneTheme: object | null } or null when nothing
- *  has arrived (or the listener is not active). Re-renders only when the draft changes. */
+ *  { cards: { [cardId]: phone_layout }, phoneTheme: object | null, musicCover: string | null } or null when nothing
+ *  has arrived (or the listener is not active). musicCover null = the sender said nothing about the music cover.
+ *  Re-renders only when the draft changes. */
 export function usePhoneDraft(cards, phoneView) {
   const [draft, setDraft] = useState(null);
   const cardsRef = useRef(cards);
@@ -92,8 +96,14 @@ export function usePhoneDraft(cards, phoneView) {
           if (!card) continue;   // a card id we do not have is ignored
           overrides[row.id] = cleanPhoneLayout(card, row.phone_layout);   // {} clears the saved layout
         }
-        const phoneTheme = 'phone_theme' in data ? cleanPhoneTheme(data.phone_theme) : null;
-        next = { cards: overrides, phoneTheme };
+        // The draft's phone theme: the cleaned bg_image / font_size plus the layout being edited,
+        // so the preview shows a layout before Save.
+        const phoneTheme = 'phone_theme' in data
+          ? { ...cleanPhoneTheme(data.phone_theme), layout: layoutFromTheme(data.phone_theme) }
+          : null;
+        // The music cover being edited: a stored path, '' when the draft has none. null = the sender said nothing about it.
+        const musicCover = 'music_cover' in data ? (typeof data.music_cover === 'string' && MEDIA_PATH.test(data.music_cover) ? data.music_cover : '') : null;
+        next = { cards: overrides, phoneTheme, musicCover };
       } catch { return; }
       setDraft((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     };

@@ -1,12 +1,12 @@
 /* Pull to refresh (PullToRefresh.jsx). A small floating indicator; the page never moves. Touch screens only: on desktop nothing here is ever shown. */
 html.ptr-on, html.ptr-on body { overscroll-behavior-y: contain; }   /* the browser's own pull-to-reload would fight ours */
 .ptr { position: fixed; left: 0; right: 0; top: var(--top, 0px); z-index: 40; display: flex; justify-content: center; pointer-events: none; opacity: 0;
-  transform: translateY(calc(var(--d, 0px) - 46px)); transition: transform .22s var(--ease-out), opacity .18s var(--ease-out); }
+  transform: translateY(calc(var(--d, 0px) - 46px)); transition: transform var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out); }
 .ptr:not([data-state="idle"]) { opacity: var(--r, 0); }
 .ptr[data-state="busy"] { opacity: 1; }
 .ptr.drag { transition: none; }
-.ptrdisc { position: relative; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; border: 2px solid var(--g3); background: var(--g1); color: var(--ink2); box-shadow: var(--lift-lg); }
-.ptrarrow { transition: transform .18s var(--ease-out); transform: rotate(calc(var(--r, 0) * 150deg)); }
+.ptrdisc { position: relative; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; border: var(--bd) solid var(--g3); background: var(--g1); color: var(--ink2); box-shadow: var(--lift-lg); }
+.ptrarrow { transition: transform var(--dur-1) var(--ease-out); transform: rotate(calc(var(--r, 0) * 150deg)); }
 .ptr[data-state="ready"] .ptrarrow { transform: rotate(180deg); color: var(--accent-fg, var(--ink)); }
 .ptr[data-state="ready"] .ptrdisc { border-color: var(--accent); }
 .ptrspin { position: absolute; inset: 8px; border-radius: 50%; border: 3px solid var(--g3); border-top-color: var(--accent); opacity: 0; animation: ptr-spin .8s linear infinite; }

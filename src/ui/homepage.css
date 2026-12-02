@@ -1,0 +1,176 @@
+/* ======================================================================
+   homepage.css — one rounded button, one tiled surface, one tab.
+
+   Step 3 of docs/DESIGN_HOMEPAGE.md §5.3: §4.1 (button), §4.2 (tile), §4.3 (tab)
+   and nothing else yet. Loaded LAST (main.jsx, after phoneProfile.css), so it has
+   the final word that fintech.css currently has on the same classes.
+
+   The person's own page keeps its theme: every rule is gated with
+   :not(.page *):not(.frame *), the same guard polish.css:265 uses, so nothing in
+   a profile (§4.8, §9.1) is touched here.
+
+   Radius comes from the token scale in tokens.css: --rad-m (12px) for controls —
+   the same radius the Customizer's .cz-btn uses — and --rad-l (16px) for tiles.
+
+   Two values this file cannot take from tokens.css yet, and why:
+   - height: §3.3 sets --target: 44px; tokens.css has 40px with a 44px coarse
+     pointer override (system.css:16). min-height is max(var(--target), 44px), so
+     the token stays the source of truth and the floor is 44 on every pointer.
+   - depth: §3.6 redefines --elev-1 as a 2px hard offset, but tokens.css still has
+     the soft one, so no surface here takes a shadow; the hard lift arrives with §3.6.
+
+   New tokens added to tokens.css for this file: --bd, --focus-w, --focus-off
+   (§3.3) and --dur-press (§3.7).
+
+   After §4.1–4.3, on the same guards: the dotted section rule. Depth is still a
+   1px edge and nothing else: no soft shading, no glass, no glow, no rotation, no new motion,
+   and no gradient in the file.
+
+   Colours: no new value. --accent fill with --on-accent text, --g1 tile surface,
+   --g3 tile edge, --g4 stronger edge, --accent-fg ring and hover edge. Every pair
+   used here is already covered by tests/client/contrast.test.mjs, which is
+   untouched, so it reports exactly what it did before.
+
+   Owner decisions applied: corners from the token scale (--rad-s/m/l/xl, 8/12/16/20),
+   no pill anywhere, and the active tab keeps the accent fill (which overrides §2.2 for
+   tabs only; the nav bar is §4.7, a later step).
+   ====================================================================== */
+
+/* ---------- §4.1 button: primary, ghost, and the tab button share one box ---------- */
+:is(.primary, .ghost, .tabs button):not(.page *):not(.frame *) {
+  border: var(--bd) solid var(--g3);
+  border-radius: var(--rad-m);        /* §3.3: controls, the .cz-btn radius */
+  font-weight: 700;
+  box-shadow: none;
+  transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out),
+              color var(--dur-1) var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+
+/* a button is a 44px target on every pointer, not only on touch (§7.2).
+   The map's search row is the one exception: it sizes its own 32px button inside a
+   40–44px bar (map.css:58-60, styles.css:268), and a 44px floor there would push the
+   button out of the bar it sits in. */
+:is(.primary, .ghost):not(.msearch *):not(.page *):not(.frame *) {
+  min-height: max(var(--target), 44px);
+}
+
+/* the Feed Tuner pinned a 999px pill and a 40px height one step above the app radius and
+   height (feedTuner.css:122, "more specific than the app-wide button radius"), so its
+   buttons are named once here to land in the same system as every other button */
+.ft .ftactions .ftactbtns :is(button.primary, button.ghost):not(.page *):not(.frame *) {
+  border-radius: var(--rad-m);        /* §3.3: controls */
+  min-height: max(var(--target), 44px);
+}
+
+/* primary: the one accent fill on the screen (§2.2). Two screens demote a primary to a
+   secondary on purpose and keep their own fill — Home's sidebar card (feedFinish.css:62)
+   and the map's search button (styles.css:165) — so those are left to their own sheets. */
+.primary:not(.danger):not(.snap *):not(.mapbar *):not(.page *):not(.frame *) {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--edge);
+}
+/* ghost: an outlined box on the tile surface, never a second fill */
+.ghost:not(.danger):not(.page *):not(.frame *) {
+  background: var(--g1);
+  color: var(--ink);
+  border-color: var(--g4);
+}
+
+/* hover: colour and border only, never movement, never a filter (§2.5) */
+.primary:not(.danger):not(.snap *):not(.mapbar *):not(.page *):not(.frame *):hover:not(:disabled):not([aria-busy=true]) {
+  background: var(--accent);
+  border-color: var(--accent-fg);
+  filter: none;
+  transform: none;
+}
+.ghost:not(.danger):not(.page *):not(.frame *):hover:not(:disabled) {
+  background: var(--g2);
+  border-color: var(--accent-fg);
+  filter: none;
+  transform: none;
+}
+
+/* press: scale(var(--press)) for 80ms. This is the only !important in the file:
+   fintech.css:163-174 sets `transform: none !important` on every app-chrome press and
+   cannot be edited in this step, so nothing less specific can move a control. The
+   !important goes away with fintech.css in step 4. */
+:is(.primary, .ghost, .tabs button):not(.page *):not(.frame *):active:not(:disabled):not([aria-busy=true]) {
+  transform: scale(var(--press)) !important;
+}
+
+/* focus-visible: one ring, 2px, 2px off, never removed */
+:is(.primary, .ghost, .tabs button):not(.page *):not(.frame *):focus-visible {
+  outline: var(--focus-w) solid var(--accent-fg);
+  outline-offset: var(--focus-off);
+}
+
+/* disabled and busy: dimmed, and the press above already skips both */
+:is(.primary, .ghost, .tabs button):not(.page *):not(.frame *):disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+:is(.primary, .ghost, .tabs button):not(.page *):not(.frame *)[aria-busy=true] {
+  opacity: .5;
+  cursor: progress;
+}
+
+/* ---------- §4.2 tile: a bordered surface, never a floating one ---------- */
+:is(.panel, .post, .card):not(.page *):not(.frame *) {
+  background: var(--g1);
+  border: var(--bd) solid var(--g3);
+  border-radius: var(--rad-l);        /* §3.3: cards */
+  transition: border-color var(--dur-1) var(--ease-out);
+}
+/* a dialog or a sheet sits over a scrim and keeps the depth it needs (§2, principle 1) */
+:is(.panel, .post, .card):not(.modal *):not(.dlg *):not(.page *):not(.frame *) {
+  box-shadow: none;
+}
+/* a clickable tile answers with the stronger edge and nothing else. The !important is
+   for fintech.css:180, which puts the soft --app-shadow back on a post hover with one. */
+:is(.panel, .post, .card):not(.page *):not(.frame *):hover {
+  border-color: var(--g4);
+}
+:is(.panel, .post, .card):not(.modal *):not(.dlg *):not(.page *):not(.frame *):hover {
+  box-shadow: none !important;
+}
+
+/* ---------- §4.3 tab: the same box as a button, the active one accent-filled ---------- */
+.tabs button:not(.page *):not(.frame *) {
+  min-height: max(var(--target), 44px);
+  background: var(--g1);
+  color: var(--muted);
+  border-color: var(--g3);
+}
+/* only an inactive tab reacts to the pointer, so the active tab keeps its fill while hovered */
+.tabs button:not(.on):not(.page *):not(.frame *):hover:not(:disabled) {
+  background: var(--g2);
+  color: var(--ink);
+  border-color: var(--g3);
+  transform: none;
+}
+.tabs .on:not(.page *):not(.frame *),
+.tabs button.on:not(.page *):not(.frame *) {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+.tabs button:not(.page *):not(.frame *):disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+/* ---------- section rules: one dotted divider where a section already had a solid one ---------- */
+/* the comments block under a post, and the customizer's footer band */
+.comments:not(.page *):not(.frame *),
+.customizer footer:not(.page *):not(.frame *) {
+  border-top: var(--bd) dotted var(--g4);
+}
+
+/* ---------- reduced motion: the press stops moving, the colour states stay (§7.3) ---------- */
+@media (prefers-reduced-motion: reduce) {
+  :is(.primary, .ghost, .tabs button):not(.page *):not(.frame *):active:not(:disabled):not([aria-busy=true]) {
+    transform: none !important;
+    transition-duration: var(--dur-1);
+  }
+}

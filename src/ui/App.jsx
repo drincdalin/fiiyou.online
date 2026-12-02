@@ -18,10 +18,11 @@ import { themeStyle } from './theme.js';
 import { useCustomFont } from './fonts.js';
 import { applyAppTheme } from './appTheme.js';
 import Player from './Player.jsx';
-import { stickerModel, stickerStyle, withModel, reanchor, nearestAnchor, nearestOf, pinBox, settleSticker, pinStray, rehome, unitsOf, spansOf, POS_MAX, UNITS } from './stickerAnchor.js';
-import { clientXToUnits, clampUnits, dragIntent } from '../lib/stickerDrag.js';
+import { stickerModel, stickerStyle, withModel, reanchor, nearestAnchor, settleSticker, pinStray, rehome, unitsOf, spansOf } from './stickerAnchor.js';
+import { dragIntent, movePct, resizeW, keyMove, keyResize, clientToPct, clampPct } from '../lib/stickerDrag.js';
+import { phoneStickerLayout, isFreeStickerLayout, cleanPhoneLayout } from '../lib/phoneLayout.js';
 import { usePhoneView, usePhoneDraft, isPreviewDoc, isPhoneEdit } from './phoneView.js';
-import { PHONE_PRESETS, loadPreset, savePreset, orderFlow } from '../lib/phonePreset.js';
+import { PHONE_PRESETS, loadChoice, savePreset, orderFlow, layoutFromTheme } from '../lib/phonePreset.js';
 // Loaded on demand: the editor and the share-image generators are big and most visits never open them.
 const Customizer = lazy(() => import('./Customizer.jsx'));
 const ContentView = lazy(() => import('./ContentView.jsx'));   // "Your posts", at /settings/content
@@ -196,11 +197,11 @@ function CardView({ c, d, img, go, openPhoto, own, meName, notify, children, phC
 }
 
 const cl = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const DRAG_Z = 10000;   // a sticker being dragged is drawn above every saved one (100 + z); the saved z is never changed
-function Sticker({ c, m, unit, edge, getRoot, src, edit, selected, onSelect, onChange, onLoad, phone, onPhoneMove, onPhoneDrop, onPhoneCancel }) {
+/** A sticker on the DESKTOP page: pinned to a card (or the avatar) and sized in units of it. The
+ *  phone page does not use this component — see PhoneSticker below. */
+function Sticker({ c, m, unit, edge, getRoot, src, edit, selected, onSelect, onChange, onLoad }) {
   // m = { card, v, x, y, w, h } in units (1 unit = 1/1000 of the cards column width), unit = px per unit right now.
   const el = useRef();
-  const [dragging, setDragging] = useState(false);   // a committed phone drag: only this lifts the sticker, and only until it is released
   const drag = (e, mode) => {
     if (!edit) return; e.preventDefault(); e.stopPropagation(); onSelect(c.id);
     const sx = e.clientX, sy = e.clientY, o = m, ar = m.w / m.h, dir = m.v === 'b' ? -1 : 1;
@@ -214,90 +215,74 @@ function Sticker({ c, m, unit, edge, getRoot, src, edit, selected, onSelect, onC
       if (mode === 'move') requestAnimationFrame(() => { const root = getRoot(); const at = el.current && root && reanchor(el.current, root, o, unit); if (at) onChange(at); }); };
     addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   };
-  // Phone mode (the customizer's preview): a drag sets the PHONE position only; the desktop
-  // x / y / w / h columns are never written from here.
-  //
-  // A press is a TAP until the pointer has travelled DRAG_THRESHOLD (8px): a tap selects and never
-  // moves or saves. A touch that is travelling mostly VERTICALLY is left to the browser, so the page
-  // still scrolls (no preventDefault, no capture), and only once the gesture is committed horizontally
-  // does the sticker take the pointer (setPointerCapture) and stop the page panning. While dragging,
-  // x follows the finger in units of the sticker's own anchor (stickerDrag.js), y follows the travel.
-  // The position is reported ONCE, on release: one postMessage, never a request per move.
-  const cardAt = (root, node) => {   // the flow card nearest to the sticker, among the cards on the page
-    if (!root || !node) return null;
-    const r = node.getBoundingClientRect();
-    const ids = [...root.querySelectorAll('.cards > [data-cid]')].map((n) => n.dataset.cid);
-    return nearestOf(root, ids, r.left + r.width / 2, r.top + r.height / 2);
+  return (<div ref={el} data-sid={c.id} data-edge={edge ? '' : undefined} className={`sticker${edit ? ' edit' : ''}${selected ? ' sel' : ''}`}
+    onPointerDown={(e) => drag(e, 'move')} style={stickerStyle(c, m, unit)}>
+    {src && <img src={src} alt="" draggable={false} loading="eager" decoding="sync" onLoad={onLoad} />}{edit && selected && <b className="grip" onPointerDown={(e) => drag(e, 'size')} />}</div>);
+}
+
+/** A sticker on the PHONE page: free, not attached to a card. `at` = { x, y, w, rot, z }, where x / y
+ *  are the centre in % of the page (width and height) and w is the width in % of the page
+ *  (phoneLayout.js). Dragging anywhere moves it, the corner grip (the app's .grip) resizes it, and
+ *  the keyboard does both: arrows move 1% (Shift: 5%), + and - resize 5%. A press only becomes a
+ *  drag after DRAG_THRESHOLD px, so a tap selects and never moves or saves; the position is reported
+ *  once, on release (onDrop), never per frame. `page` = the .frame ref: the box the layer sits in. */
+function PhoneSticker({ c, at, src, edit, selected, onSelect, onDrop, onLoad, page }) {
+  const el = useRef();
+  const [live, setLive] = useState(null);   // the position while a finger is down: drawn instead of the saved one
+  const now = live || at;
+  // The phone page's box on screen — the padding box of .frame, exactly where the sticker layer (inset: 0) sits.
+  const pageBox = () => {
+    const p = page.current; if (!p) return null;
+    const r = p.getBoundingClientRect();
+    return { left: r.left + p.clientLeft, top: r.top + p.clientTop, w: p.clientWidth, h: p.clientHeight };
   };
-  // The anchor's padding box on screen and in its own units: what x counts from (styles.css draws the
-  // sticker at left: --sx) and how far it can go before it is dragged off the screen.
-  const anchorBox = () => {
-    const box = el.current?.parentElement, u = unit > 0 ? unit : 0;
-    if (!box || !u) return null;
-    const r = box.getBoundingClientRect();
-    return { left: r.left + box.clientLeft, span: u * UNITS, maxU: box.clientWidth / u };
-  };
-  const dragPhone = (e) => {
+  const grab = (e, mode) => {
     if (!edit || (e.pointerType === 'mouse' && e.button !== 0)) return;
     e.stopPropagation();   // the press belongs to the sticker: the page's own pointerdown must not clear the selection
-    const node = el.current, box = anchorBox();
-    if (!node || !box) return;
-    const id = e.pointerId, sx = e.clientX, sy = e.clientY, ox = m.x, oy = m.y, v = m.v, w = m.w;
-    const px = box.span / UNITS;                               // px per unit of this anchor
-    const grab = clientXToUnits(sx, box.left, box.span) - ox;   // where on the sticker the finger went down, in units
-    const mouse = e.pointerType === 'mouse';                    // a mouse has no page to pan: it drags in any direction
-    let committed = false;
-    let hot = null; const light = (n) => { if (hot !== n) { hot?.classList.remove('anchor-hot'); n?.classList.add('anchor-hot'); hot = n; } };   // outline the card it will be pinned to
-    const at = (ev) => ({   // where the sticker goes for this pointer position
-      x: clampUnits(clientXToUnits(ev.clientX, box.left, box.span) - grab, w, 0, box.maxU, ox),   // ox: a sticker saved outside the range is not teleported inside
-      y: cl(Math.round(oy + (v === 'b' ? -(ev.clientY - sy) : ev.clientY - sy) / px), -POS_MAX, POS_MAX),
-    });
-    const done = () => { setDragging(false); light(null); removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', cancel); };
-    const mv = (ev) => {
+    const node = el.current, box = pageBox();
+    if (!node || !box || !(box.w > 0) || !(box.h > 0)) return;
+    const id = e.pointerId, sx = e.clientX, sy = e.clientY, origin = { ...at };
+    const r = node.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const startDist = Math.hypot(sx - cx, sy - cy) || 1;   // Shift-resize scales by how much further out the pointer is
+    let committed = false, next = null;
+    const done = () => { setLive(null); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', cancel); };
+    const move = (ev) => {
       if (ev.pointerId !== id) return;
       if (!committed) {
-        if (dragIntent(ev.clientX - sx, ev.clientY - sy, { allowVertical: mouse }) !== 'drag') return;   // a tap, or the page's scroll: no move
-        committed = true; setDragging(true); onSelect(c.id);
+        if (dragIntent(ev.clientX - sx, ev.clientY - sy, { allowVertical: true }) !== 'drag') return;   // a tap, not a move
+        committed = true; onSelect(c.id);
         try { node.setPointerCapture(id); } catch { /* the pointer is already gone: pointerup still arrives */ }
       }
       ev.preventDefault();   // from here the drag owns the pointer, so the page must not also pan
-      onPhoneMove(c.id, { pin: { card: m.card, v }, ...at(ev) });
-      requestAnimationFrame(() => { const root = getRoot(); if (committed && root) light(cardAt(root, node)?.n || null); });
+      next = mode === 'size'
+        ? { ...origin, w: resizeW(origin.w, ev.clientX - sx, { dist: Math.hypot(ev.clientX - cx, ev.clientY - cy), startDist, pageW: box.w, shift: ev.shiftKey }) }
+        : { ...origin, ...movePct(origin, ev.clientX - sx, ev.clientY - sy, box.w, box.h) };
+      setLive(next);
     };
     const up = (ev) => {
       if (ev.pointerId !== id) return;
       done();
       if (!committed) { onSelect(c.id); return; }   // a tap: selects, never moves, never saves
-      const root = getRoot(); if (!root) return;
-      const r = node.getBoundingClientRect(), hit = cardAt(root, node);   // dropped: pin it to the card it sits on
-      const pin = hit && pinBox(root, r.left + r.width / 2, r.top + r.height / 2, r.width, r.height, hit.n.dataset.cid);
-      const p = pin || at(ev);
-      onPhoneDrop(c.id, { pin: pin ? { card: pin.card, v: pin.v } : { card: m.card, v }, x: p.x, y: p.y });
+      if (next) onDrop(c.id, next);
     };
-    const cancel = (ev) => {
-      if (ev.pointerId !== id) return;
-      done();
-      if (committed) onPhoneCancel(c.id);   // back to where it was before the drag: nothing is saved
-    };
-    addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', cancel);
+    const cancel = (ev) => { if (ev.pointerId !== id) return; done(); };   // back to where it was before the drag: nothing is saved
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', cancel);
   };
-  // Keyboard: the arrows nudge the same phone position a drag writes, by 1 unit (Shift: 10), and each
-  // nudge saves. Left/Right move x, Up/Down move y.
-  const phoneKeys = (e) => {
-    const step = e.shiftKey ? 10 : 1;
-    const dx = e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : 0;
-    const dy = e.key === 'ArrowDown' ? step : e.key === 'ArrowUp' ? -step : 0;
-    if (!dx && !dy) return;
-    e.preventDefault();
-    const box = anchorBox();
-    const x = dx ? clampUnits(m.x + dx, m.w, 0, box ? box.maxU : UNITS, m.x) : m.x;
-    const y = dy ? cl(Math.round(m.y + (m.v === 'b' ? -dy : dy)), -POS_MAX, POS_MAX) : m.y;
-    onPhoneDrop(c.id, { pin: { card: m.card, v: m.v }, x, y });
+  const keys = (e) => {
+    if (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_') {
+      e.preventDefault(); onDrop(c.id, { ...at, w: keyResize(at.w, e.key === '+' || e.key === '=' ? 1 : -1) }); return;
+    }
+    const moved = keyMove(at, e.key, e.shiftKey);
+    if (!moved) return;
+    e.preventDefault(); onDrop(c.id, { ...at, ...moved });
   };
-  return (<div ref={el} data-sid={c.id} data-edge={edge ? '' : undefined} className={`sticker${edit ? ' edit' : ''}${selected ? ' sel' : ''}${dragging ? ' ph-drag' : ''}`}
-    tabIndex={phone ? 0 : undefined} role={phone ? 'button' : undefined} aria-label={phone ? 'Sticker: drag, or use the arrow keys, to set its phone position' : undefined}
-    onKeyDown={phone ? phoneKeys : undefined} onPointerDown={(e) => (phone ? dragPhone(e) : drag(e, 'move'))} style={dragging ? { ...stickerStyle(c, m, unit), zIndex: DRAG_Z } : stickerStyle(c, m, unit)}>
-    {src && <img src={src} alt="" draggable={false} loading="eager" decoding="sync" onLoad={onLoad} />}{edit && selected && !phone && <b className="grip" onPointerDown={(e) => drag(e, 'size')} />}</div>);
+  return (<div ref={el} data-sid={c.id} className={`sticker${edit ? ' edit' : ''}${selected ? ' sel' : ''}`}
+    tabIndex={edit ? 0 : undefined} role={edit ? 'button' : undefined}
+    aria-label={edit ? 'Sticker on your phone page: drag to move it, arrow keys nudge it, plus and minus resize it' : undefined}
+    onKeyDown={edit ? keys : undefined} onPointerDown={edit ? (e) => grab(e, 'move') : undefined}
+    style={{ left: `${now.x}%`, top: `${now.y}%`, width: `${now.w}%`, transform: `translate(-50%, -50%) rotate(${now.rot}deg)`, zIndex: 100 + now.z }}>
+    {src && <img src={src} alt="" draggable={false} loading="eager" decoding="sync" onLoad={onLoad} />}
+    {edit && selected && <b className="grip" onPointerDown={(e) => grab(e, 'size')} />}</div>);
 }
 
 const makeDraft = (d) => { const profile = d.profile; return { theme: { ...profile.theme }, origBg: profile.theme.bg_image, origFont: profile.theme.font_file, cards: d.cards.map((c) => ({ ...c })), top: d.topFriends.map((f) => f.id), origMusic: profile.music || {}, css: profile.custom_css || [],
@@ -346,8 +331,7 @@ function ProfileView({ username, go, notify, refreshMe, meName, meId, autoEdit, 
   const previewDoc = isPreviewDoc();   // this page IS a preview (inside another page's iframe, or ?view=phone): it never edits itself
   const phoneEdit = isPhoneEdit();     // the customizer's phone preview: stickers can be dragged to set their phone position
   const [phoneDrag, setPhoneDrag] = useState({});   // live phone position of a sticker being dragged in the preview ({ [cardId]: phone_layout })
-  const [phonePreset, setPhonePreset] = useState(() => loadPreset(meId));   // { preset, error }: this device's phone layout choice, kept per account
-  const preset = phonePreset.preset;
+  const [phonePreset, setPhonePreset] = useState(() => loadChoice(meId));   // { preset: id | null, error }: this DEVICE's override, null = none, so the owner's layout shows
   const choosePreset = (next) => { const r = savePreset(meId, next); setPhonePreset({ preset: r.preset, error: r.error }); };   // applied at once, saved or not
   const viewed = useRef(null);
   useEffect(() => {   // one visit = one view: recorded once per profile page open (not on reloads after friend / wall actions), then the shown count is refreshed
@@ -374,8 +358,12 @@ function ProfileView({ username, go, notify, refreshMe, meName, meId, autoEdit, 
   const shown = draft ? draft.cards : d?.cards; const theme = draft ? draft.theme : d?.profile.theme; const music = (draft ? draft.fields.music : d?.profile.music) || {};
   const phoneDraft = usePhoneDraft(shown, phoneView);   // live unsaved phone overrides from the customizer's preview iframe (null outside an iframe)
   useEffect(() => { setPhoneDrag((cur) => (Object.keys(cur).length ? {} : cur)); }, [phoneDraft]);   // a fresh draft supersedes the drag we drew locally
-  const phoneTheme = phoneView ? (phoneDraft?.phoneTheme ?? d?.profile?.phone_theme ?? {}) : null;   // only bg_image and font_size may differ on a phone (the accent is shared)
-  const img = useImages(d ? [d.profile.avatar_path, theme.bg_image, phoneTheme?.bg_image, music.cover, ...shown.flatMap((c) => c.content.images || []), ...d.photos.map((p) => p.path), ...d.topFriends.map((f) => f.avatar_path), ...(d.friendProfiles || []).map((f) => f.avatar_path)] : []);
+  const phoneTheme = phoneView ? (phoneDraft?.phoneTheme ?? d?.profile?.phone_theme ?? {}) : null;   // bg_image / font_size / layout may differ on a phone (the accent is shared)
+  const ownerLayout = layoutFromTheme(phoneTheme);   // the layout the OWNER saved: what every visitor sees by default
+  // The cover the phone preview draws: the one being edited in the customizer (even before Save), else the saved one. A streamed
+  // '' means the draft has no upload, so the YouTube thumbnail shows — exactly what the card shows. Saved profiles are unchanged.
+  const phoneCover = phoneView && phoneDraft && phoneDraft.musicCover != null ? phoneDraft.musicCover : music.cover;
+  const img = useImages(d ? [d.profile.avatar_path, theme.bg_image, phoneTheme?.bg_image, phoneCover, ...shown.flatMap((c) => c.content.images || []), ...d.photos.map((p) => p.path), ...d.topFriends.map((f) => f.avatar_path), ...(d.friendProfiles || []).map((f) => f.avatar_path)] : []);
   const fontFamily = useCustomFont(theme?.font_file);   // registers the uploaded font (draft or saved) so the page can use it
   const [spans, setSpans] = useState({});   // width of each anchor in its own units
   const [, bump] = useState(0);   // bumped when a sticker image finishes loading: re-renders, and the measuring effect below runs again
@@ -400,10 +388,72 @@ function ProfileView({ username, go, notify, refreshMe, meName, meId, autoEdit, 
       if (ok.size) setD((x) => ({ ...x, cards: x.cards.map((c) => (ok.has(c.id) ? { ...c, ...ok.get(c.id) } : c)) })); }, 1500);
     return () => clearTimeout(t);
   }, [d]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // ── phone stickers (free position) ──────────────────────────────────────
+  // A sticker saved by the old ANCHORED model (0054–0063: pinned to a card or an edge, in that
+  // anchor's units) is measured here, once, where that model draws it today, and turned into the free
+  // model: x / y the centre in % of the phone page, w the width in %, plus its own rot and z. Nothing
+  // is lost and nothing moves on screen — the same pixels, a new shape. The converted layout is then
+  // handed to whoever owns the draft (this page on a phone-sized screen, the customizer in a preview),
+  // so the next save writes the free model. See docs/PHONE_PROFILE.md and 0064_free_stickers.sql.
+  const [phoneLegacy, setPhoneLegacy] = useState({});   // { [cardId]: { x, y, w, rot, z } } measured this session
+  const legacySent = useRef(new Set());                 // ids already handed to the draft (once per mount, not once per render)
+  const legacyAt = (c, pl, th, root, page) => {   // where the anchored model draws it, as a free layout
+    const m = stickerModel(c, th);
+    if (pl) {
+      if (pl.pin) { m.card = pl.pin.card; m.v = pl.pin.v === 'b' ? 'b' : 't'; }
+      if (typeof pl.y === 'number') m.y = pl.y;
+      if (typeof pl.x === 'number') m.x = pl.x;
+      if (typeof pl.scale === 'number') { m.w *= pl.scale; m.h *= pl.scale; }
+    }
+    const host = m.card === 'frame' ? root : (m.card ? root.querySelector(`[data-cid="${CSS.escape(m.card)}"]`) : null) || root.querySelector('.cards');
+    const unit = (host && units[m.card]) || (host ? host.clientWidth / 1000 : 0);
+    if (!host || !(unit > 0)) return null;
+    const r = host.getBoundingClientRect();
+    const left = r.left + host.clientLeft + m.x * unit;
+    const top = m.v === 'b' ? r.top + host.clientTop + host.clientHeight - m.y * unit - m.h * unit : r.top + host.clientTop + m.y * unit;
+    const wpx = m.w * unit, hpx = m.h * unit;
+    return {
+      x: Math.round(clampPct(clientToPct(left + wpx / 2, page.left, page.w)) * 100) / 100,
+      y: Math.round(clampPct(clientToPct(top + hpx / 2, page.top, page.h)) * 100) / 100,
+      w: Math.round(((wpx * 100) / page.w) * 100) / 100,
+      rot: Number(c.rotation) || 0, z: Number(c.z) || 0,
+    };
+  };
+  useEffect(() => {
+    if (!phoneView) { setPhoneLegacy((cur) => (Object.keys(cur).length ? {} : cur)); return undefined; }
+    let t = 0;
+    const read = () => {
+      const root = frame.current; if (!root || !shown) return;
+      const r = root.getBoundingClientRect();
+      const page = { left: r.left + root.clientLeft, top: r.top + root.clientTop, w: root.clientWidth, h: root.clientHeight };
+      if (!(page.w > 0) || !(page.h > 0)) return;
+      const out = {}, send = new Map();
+      for (const c of shown) {
+        if (c.type !== 'sticker' || !c.visible) continue;
+        const pl = phoneDraft?.cards?.[c.id] ?? c.phone_layout;
+        if (isFreeStickerLayout(pl)) continue;   // already the free model: nothing to convert
+        const at = legacyAt(c, pl, theme, root, page);
+        if (!at) continue;
+        if (typeof pl?.visible === 'boolean') at.visible = pl.visible;   // the phone-only hide survives the conversion
+        out[c.id] = at;
+        if ((draft || phoneDraft) && !legacySent.current.has(c.id)) send.set(c.id, at);
+      }
+      setPhoneLegacy((cur) => (JSON.stringify(cur) === JSON.stringify(out) ? cur : out));
+      if (!send.size) return;
+      for (const id of send.keys()) legacySent.current.add(id);
+      if (draft) setDraft((x) => ({ ...x, cards: x.cards.map((c) => (send.has(c.id) ? { ...c, phone_layout: send.get(c.id) } : c)) }));
+      else if (window.parent !== window) for (const [id, at] of send) window.parent.postMessage({ type: 'fiiyou:phone-sticker', id, phone_layout: at }, window.location.origin);
+    };
+    t = setTimeout(read, 0);   // after the browser has laid the page out
+    return () => clearTimeout(t);
+  }, [phoneView, shown, phoneDraft, theme, units, !!draft, !!phoneDraft]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!previewDoc && autoEdit && d && d.relationship.status === 'self' && !draft) { setCollapsed(false); setDraft(pendingRemix ? remixDraft(d, pendingRemix) : makeDraft(d)); pendingRemix = null; navigate(`/${meName.toLowerCase()}`, { replace: true }); } }, [d, autoEdit, previewDoc]);   // "Edit my profile" on Home opens the editor straight away
   if (missing) return <div className="plain view"><p className="empty">This profile does not exist, or it is not available to you.</p></div>;
   if (!d) return loadErr ? <ErrorState error={loadErr} onRetry={() => { setLoadErr(null); return load(); }} title="Could not load this profile" /> : <Boot />;
   const { profile, relationship: rel } = d; const own = rel.status === 'self';
+  // The owner's saved layout is the default; a visitor's explicit per-device choice overrides it. On
+  // the owner's own page the saved layout always wins, so the owner sees exactly what visitors see.
+  const preset = phonePreset.preset && !own ? phonePreset.preset : ownerLayout;
   const remix = async () => { if (own || previewDoc) return;
     if (!(await ask({ title: 'Remix this profile?', message: `Your editor will open with ${name}'s theme and layout applied. Nothing changes until you press Save changes. Your bio, links, handle and avatar stay yours.`, confirmLabel: 'Remix' }))) return;
     pendingRemix = { theme: profile.theme, css: profile.custom_css || [], phone: profile.phone_theme || {} };
@@ -428,25 +478,35 @@ function ProfileView({ username, go, notify, refreshMe, meName, meId, autoEdit, 
     catch (e) { setD((x) => ({ ...x, profileLikes: before })); notify(e?.message === 'rate_limit' ? 'Slow down a little.' : 'Could not like this profile.', 'err'); }
     finally { likeBusy.current = false; }
   };
-  // Stickers are rendered inside the card they are pinned to (or at the top of the cards column when that card is hidden / gone / they are not pinned yet).
+  // Stickers on the DESKTOP page are drawn inside the card (or avatar) they are pinned to. On the
+  // PHONE page they are free: one layer over the page, each at its own % position (see PhoneSticker).
   const phoneLayout = (c) => {
     if (!phoneView) return null;
     const base = phoneDraft?.cards?.[c.id] ?? c.phone_layout;
-    const over = phoneDrag[c.id];   // the drag in progress (or just dropped) draws on top of the saved / streamed layout
-    const pl = over ? { ...(base && typeof base === 'object' && !Array.isArray(base) ? base : {}), ...over } : base;
-    return pl && typeof pl === 'object' && !Array.isArray(pl) && Object.keys(pl).length ? pl : null;
+    const over = phoneDrag[c.id];   // the position that was just dropped, drawn until the draft comes back
+    const measured = c.type === 'sticker' ? phoneLegacy[c.id] : null;   // an old anchored layout, measured on this page
+    const pl = { ...(measured || {}), ...(base && typeof base === 'object' && !Array.isArray(base) ? base : {}), ...(over || {}) };
+    return Object.keys(pl).length ? pl : null;
   };
-  // Phone drag in the preview: draw it here at once, then (on release) tell the customizer, which owns the draft.
-  const phoneStickerMove = (id, change) => setPhoneDrag((cur) => ({ ...cur, [id]: change }));
-  const phoneStickerCancel = (id) => setPhoneDrag((cur) => { if (!(id in cur)) return cur; const next = { ...cur }; delete next[id]; return next; });   // a cancelled drag draws the saved layout again
+  // A phone sticker's free layout, ready to draw — or null while an old anchored one has not been measured yet.
+  const phoneAt = (c) => {
+    const pl = phoneLayout(c);
+    if (!isFreeStickerLayout(pl) && !phoneLegacy[c.id]) return null;   // an old / empty layout, not measured yet
+    return phoneStickerLayout(pl, c);
+  };
+  // Every phone change comes through here. This page owns the draft when it is edited on a phone-sized
+  // screen; inside the customizer's preview it reports the layout instead, and the customizer (which
+  // owns the draft) writes it. Either way the free model is written whole, so nothing old is kept.
   const phoneStickerDrop = (id, change) => {
     const card = shown.find((x) => x.id === id);
-    if (!card || card.type !== 'sticker' || window.parent === window) return;
+    if (!card || card.type !== 'sticker') return;
     const pl = phoneLayout(card) || {};
-    const layout = { pin: change.pin, y: change.y, scale: typeof pl.scale === 'number' ? pl.scale : 1 };   // scale stays on the slider
-    if (typeof change.x === 'number') layout.x = change.x;   // the phone's own horizontal offset (stickerDrag.js): sent so it saves the day the schema knows x, dropped by cleanPhoneLayout() until then
-    setPhoneDrag((cur) => ({ ...cur, [id]: { pin: change.pin, y: change.y, x: change.x } }));   // drawn without a scale, so a later slider move is never masked
-    window.parent.postMessage({ type: 'fiiyou:phone-sticker', id, phone_layout: layout }, window.location.origin);
+    const full = { ...phoneStickerLayout(pl, card), ...change };
+    if (typeof pl.visible === 'boolean') full.visible = pl.visible;   // the phone-only hide survives a move
+    const layout = cleanPhoneLayout(card, full);
+    setPhoneDrag((cur) => ({ ...cur, [id]: layout }));   // drawn at once, without waiting for a round trip
+    if (draft) { setDraft((x) => ({ ...x, cards: x.cards.map((c) => (c.id === id ? { ...c, phone_layout: layout } : c)) })); return; }
+    if (window.parent !== window) window.parent.postMessage({ type: 'fiiyou:phone-sticker', id, phone_layout: layout }, window.location.origin);
   };
   const flowShown = shown.filter((c) => { if (c.type === 'music' || c.type === 'sticker') return false; const pl = phoneLayout(c); return pl && typeof pl.visible === 'boolean' ? pl.visible : c.visible; });
   const flowIds = new Set(flowShown.map((c) => c.id));
@@ -455,21 +515,22 @@ function ProfileView({ username, go, notify, refreshMe, meName, meId, autoEdit, 
   const flowOrdered = phoneView
     ? (() => { const by = new Map(flowShown.map((c) => [c.id, c])); return orderFlow(flowShown.map((c) => ({ id: c.id, type: c.type, order: phoneLayout(c)?.order })), preset).map((id) => by.get(id)).filter(Boolean); })()
     : flowShown;
-  const stickerList = shown.filter((c) => c.type === 'sticker' && c.visible).map((c) => {
-    const m = stickerModel(c, theme); const pl = phoneLayout(c);
-    if (pl) {
-      if (typeof pl.visible === 'boolean' && !pl.visible) return null;   // hidden on phone only
-      if (pl.pin) { m.card = pl.pin.card; m.v = pl.pin.v === 'b' ? 'b' : 't'; }
-      if (typeof pl.y === 'number') m.y = pl.y;
-      if (typeof pl.x === 'number') m.x = pl.x;   // x is stored from migration 0063, so a saved x is drawn on reload
-      if (typeof pl.scale === 'number') { m.w *= pl.scale; m.h *= pl.scale; }
-    }
-    return { c, m };
-  }).filter(Boolean);
+  const stickerList = shown.filter((c) => c.type === 'sticker' && c.visible).map((c) => ({ c, m: stickerModel(c, theme) }));
   const hasPlayer = !!music.url;
   const rendered = new Set([...flowIds, 'avatar', 'nameplate', 'actions', 'frame', ...(hasPlayer ? ['player'] : [])]);   // anchors that exist on the page; stickers pinned to anything else sit at the top of the cards column
-  const stickersOn = (cardId) => stickerList.filter(({ m }) => (cardId ? m.card === cardId : !rendered.has(m.card))).map(({ c, m }) => (
-    <Sticker key={c.id} c={c} m={m} unit={units[m.card] || colW / 1000} edge={(m.x + m.w / 2 < 0) || (m.x + m.w / 2 > (spans[m.card] ?? 1000))} getRoot={() => frame.current} src={img[c.content.images?.[0]]} edit={!!draft || phoneEdit} selected={sel === c.id} onSelect={setSel} onLoad={() => bump((n) => n + 1)} onChange={(p) => patchSticker(c.id, p)} phone={phoneEdit} onPhoneMove={phoneStickerMove} onPhoneDrop={phoneStickerDrop} onPhoneCancel={phoneStickerCancel} />));
+  const stickersOn = (cardId) => {
+    if (phoneView) return null;   // the phone page draws every sticker in one free layer: phoneStickers, below
+    return stickerList.filter(({ m }) => (cardId ? m.card === cardId : !rendered.has(m.card))).map(({ c, m }) => (
+      <Sticker key={c.id} c={c} m={m} unit={units[m.card] || colW / 1000} edge={(m.x + m.w / 2 < 0) || (m.x + m.w / 2 > (spans[m.card] ?? 1000))} getRoot={() => frame.current} src={img[c.content.images?.[0]]} edit={!!draft} selected={sel === c.id} onSelect={setSel} onLoad={() => bump((n) => n + 1)} onChange={(p) => patchSticker(c.id, p)} />));
+  };
+  // The phone page's stickers: free position, own width, rotation and stacking order, all from the free model.
+  const phoneStickers = phoneView ? shown.filter((c) => c.type === 'sticker' && c.visible).map((c) => {
+    const pl = phoneLayout(c);
+    if (pl && typeof pl.visible === 'boolean' && !pl.visible) return null;   // hidden on phone only
+    const at = phoneAt(c);
+    if (!at) return null;   // an old anchored layout, not measured yet: drawn one frame later, never at a made-up spot
+    return <PhoneSticker key={c.id} c={c} at={at} page={frame} src={img[c.content.images?.[0]]} edit={!!draft || phoneEdit} selected={sel === c.id} onSelect={setSel} onDrop={phoneStickerDrop} onLoad={() => bump((n) => n + 1)} />;
+  }).filter(Boolean) : null;
   const openShare = async () => { if (sharing) return; setSharing(true);
     try {
       const flowCards = shown.filter((c) => c.visible && c.type !== 'music' && c.type !== 'sticker');
@@ -511,7 +572,7 @@ function ProfileView({ username, go, notify, refreshMe, meName, meId, autoEdit, 
         {(!own || likeCount > 0) && <button type="button" className={`plike-stat${liked ? ' on' : ''}${likePop ? ' pop' : ''}`} aria-label={own ? 'See who liked your profile' : liked ? 'Unlike this profile' : 'Like this profile'} aria-pressed={own ? undefined : liked} title={own ? 'See who liked your profile' : liked ? 'Unlike this profile' : 'Like this profile'} onClick={own ? () => setProfileLikers(true) : likeProfile}><Heart size={13} weight={liked ? 'fill' : 'bold'} aria-hidden="true" /><b>{likeCount}</b><span>{own ? (likeCount === 1 ? 'like' : 'likes') : (liked ? 'liked' : 'like')}</span></button>}
         {!own && !draft && <button type="button" className="plike-stat remix" title="Remix: try this profile's look on yours" aria-label="Remix this profile's look" onClick={remix}><MagicWand size={13} weight="bold" aria-hidden="true" /><span>Remix</span></button>}</div>{headline && theme.layout === 'single' && <p className="headline in">{headline}</p>}{stickersOn('nameplate')}</div>
     {headline && theme.layout !== 'single' && <p className="headline">{headline}</p>}
-    {music.url && <Player key={music.url} src={music.url} title={music.title} artist={music.artist} cover={img[music.cover]} cid="player">{stickersOn('player')}</Player>}
+    {music.url && <Player key={music.url} src={music.url} title={music.title} artist={music.artist} cover={img[phoneCover]} cid="player">{stickersOn('player')}</Player>}
   </>);
 
   return (
@@ -522,7 +583,7 @@ function ProfileView({ username, go, notify, refreshMe, meName, meId, autoEdit, 
       <div className="dim" />
       <main className="frame" ref={frame} data-cid="frame" data-layout={theme.layout || 'side-left'}>
         <aside className="side">
-          {phoneView ? <div className="sidehead">{headParts}<PhonePresetPicker value={preset} onChange={choosePreset} notice={phonePreset.error} /></div> : headParts}
+          {phoneView ? <div className="sidehead">{headParts}{!own && <PhonePresetPicker value={preset} onChange={choosePreset} notice={phonePreset.error} />}</div> : headParts}
           {own ? (!draft ? <div className="acw own" data-cid="actions"><button className="primary wide" onClick={startEdit}><PencilSimple size={18} weight="bold" aria-hidden="true" />Customize profile</button><button className="ghost wide" aria-busy={sharing || undefined} onClick={() => !sharing && openShare()}><ShareNetwork size={18} weight="bold" aria-hidden="true" />Share profile</button><button className="ghost wide" onClick={() => go('content')}><ListChecks size={18} weight="bold" aria-hidden="true" />Your posts</button>{stickersOn('actions')}</div>
             : <div className="acw" data-cid="actions"><div className="actions preview" aria-hidden="true"><div className="arow"><button className="primary" tabIndex={-1} disabled>Message</button><button className="ghost" tabIndex={-1} disabled>Friends</button></div>
               <div className="safe"><span>Report</span><span>·</span><span>Block</span></div></div>{stickersOn('actions')}</div>) : <div className="acw" data-cid="actions"><div className="actions">
@@ -540,6 +601,7 @@ function ProfileView({ username, go, notify, refreshMe, meName, meId, autoEdit, 
           {profile.github_repo && <div className="cw"><GithubActivity repo={profile.github_repo} /></div>}
           {stickersOn(null)}</div>
       {stickersOn('frame')}
+      {phoneView && <div className="ph-stickers">{phoneStickers}</div>}
       </main>
     </div>
     {draft && !previewDoc && <Suspense fallback={null}><Customizer draft={draft} setDraft={setDraft} onClose={() => { clearDraft(profile.id); setDraft(null); }} reload={async () => { await load(); refreshMe(); }} sel={sel} setSel={setSel} notify={notify} photos={d.photos} img={img} collapsed={collapsed} setCollapsed={setCollapsed} /></Suspense>}

@@ -2,7 +2,7 @@
    system.css: the design-system layer. Loaded LAST (main.jsx), after every other sheet.
 
    It does four jobs and nothing else:
-   1. Tokens: one spacing scale (4px grid), one type scale, one motion speed, one elevation ramp.
+   1. Tokens: spacing (4px grid), type, motion and elevation are declared in tokens.css.
    2. Interactive states: hover / active / focus / disabled / loading look the same on every control.
    3. Shared pieces: spinner, skeleton rows, empty states, badges, form fields.
    4. Calm motion: nothing moves the layout. Only transform and opacity animate.
@@ -11,36 +11,8 @@
    and *-fg values, and those are checked for WCAG AA contrast on every surface they sit on).
    ====================================================================== */
 
-:root {
-  /* spacing: 4px grid */
-  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-10: 40px; --s-12: 48px;
-
-  /* type scale (rem). Body is 15px. Nothing in the app sets a size outside this list. */
-  --fs-2xs: .6875rem;   /* 11  badges, counters */
-  --fs-xs: .75rem;      /* 12  captions, timestamps */
-  --fs-sm: .8125rem;    /* 13  helper text, chips */
-  --fs-md: .875rem;     /* 14  secondary body, buttons */
-  --fs-base: .9375rem;  /* 15  body */
-  --fs-lg: 1rem;        /* 16  inputs (stops iOS zoom), row titles */
-  --fs-xl: 1.125rem;    /* 18  section titles */
-  --fs-2xl: 1.25rem;    /* 20  page titles */
-  --fs-3xl: 1.5rem;     /* 24  */
-  --fs-4xl: 2rem;       /* 32  */
-  --lh-tight: 1.2; --lh-snug: 1.35; --lh-body: 1.5;
-
-  /* motion: one speed, one curve. Fast enough to feel instant, slow enough to read as a change. */
-  --dur-1: 150ms; --dur-2: 200ms; --dur-3: 250ms;
-  --ease-out: cubic-bezier(.2, .7, .2, 1);
-
-  /* elevation: soft, layered, tinted by the theme's own shadow colour (never pure black on a light theme) */
-  --elev-1: 0 1px 2px color-mix(in srgb, var(--shade) 28%, transparent), inset 0 1px 0 color-mix(in srgb, var(--ink) 4%, transparent);
-  --elev-2: 0 6px 16px -6px color-mix(in srgb, var(--shade) 55%, transparent), 0 1px 3px color-mix(in srgb, var(--shade) 30%, transparent);
-  --elev-3: 0 22px 48px -16px color-mix(in srgb, var(--shade) 75%, transparent), 0 4px 10px -2px color-mix(in srgb, var(--shade) 30%, transparent), 0 0 0 1px color-mix(in srgb, var(--g3) 70%, transparent);
-
-  --field-border: color-mix(in srgb, var(--t-border) 40%, var(--t-text));   /* fallback before appTheme.js runs (3:1 on the Mono theme) */
-  --focus-ring: 0 0 0 2px var(--g0), 0 0 0 4px var(--accent-fg);
-  --target: 40px;       /* comfortable minimum for a button or field */
-}
+/* the tokens this layer used to declare (spacing, type, motion, elevation, --field-border, --focus-ring, --target)
+   live in tokens.css; --target's coarse-pointer override stays below */
 @media (pointer: coarse) { :root { --target: 44px; } }
 
 /* ---------- typography ---------- */
@@ -76,7 +48,7 @@ input[type=checkbox]:focus-visible, input[type=radio]:focus-visible, input[type=
 .ghost:hover:not(:disabled) { background: var(--hover); }
 .primary:active:not(:disabled), .ghost:active:not(:disabled) { transform: scale(.98); }
 .primary, .ghost, .tabs button, .seg button, .like, .chip, .filebtn {
-  transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out), filter var(--dur-1) var(--ease-out);
+  transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out), filter var(--dur-1) var(--ease-out);
 }
 /* disabled: flat, clearly off, still readable (4.5:1 text is not required on disabled controls, but we keep it legible anyway) */
 .primary:disabled, .ghost:disabled { cursor: not-allowed; }
@@ -161,7 +133,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .rowsk-notice .skav { width: 36px; height: 36px; }
 .rowsk-lines { display: grid; flex: 1 1 auto; gap: 10px; min-width: 0; }
 .skln.w90 { width: 90%; } .skln.w70 { width: 70%; } .skln.w50 { width: 50%; } .skln.w30 { width: 30%; }
-.skln, .skav, .skimg { background: var(--g2); }
+.skln, .skav, .skimg { background: var(--g2); animation: skpulse 1.4s var(--ease-out) infinite; }
 
 /* ---------- empty states ---------- */
 .emptystate { display: grid; justify-items: center; gap: var(--s-2); padding: var(--s-10) var(--s-4); text-align: center; color: var(--muted); }
@@ -196,7 +168,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 /* ---------- reduced motion: the loading spinner still turns (slowly), everything else holds still ---------- */
 @media (prefers-reduced-motion: reduce) {
   .spin, button[aria-busy=true]::after { animation: spin 1.6s linear infinite !important; }
-  .skln::after, .skav::after, .skimg::after, .pimgph::after { animation: none !important; }
+  .skln, .skav, .skimg, .pimgph { animation: none !important; opacity: 1; }
   .nav .more .menu .mnotif .nrow::after, .npage .nrow::after { transition: none; }
 }
 
@@ -227,7 +199,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .like.on { background: var(--pink); border-color: var(--pink); color: var(--on-pink); box-shadow: none; }
 .like.on:hover { filter: brightness(1.08); }
 .like:active:not(:disabled) { transform: scale(.96); box-shadow: none; }
-.like.pop svg { animation: likepop .4s cubic-bezier(.3, 1.6, .5, 1); }
 
 /* ======================================================================
    CHAT: the heart under a message and the "Seen" line
@@ -238,7 +209,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .brow:has(.mheart) { margin-bottom: 0; }
 .bcol .bub:has(> .mheart) { margin-bottom: 26px; }
 .brow.mine .mheart { left: auto; right: 10px; }
-.mheart { transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out); box-shadow: var(--elev-1); }
+.mheart { transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out); box-shadow: var(--elev-1); }
 .mheart:hover { background: var(--g4); }
 .mheart:active { transform: scale(.94); }
 .mheart svg { flex: none; width: 14px; height: 14px; transform-origin: 50% 50%; }

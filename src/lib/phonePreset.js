@@ -1,16 +1,22 @@
-/* Phone layout presets: how a profile looks on a phone, chosen by the person looking at it.
+/* Phone layout presets: how a profile looks on a phone.
  *
- * The choice is PRESENTATION ONLY. It is never written to the account and it never changes any saved
- * data: 'Media' only changes the order the same cards are drawn in, and the other two only change
- * spacing. Switching back restores exactly what was saved.
+ * The OWNER picks one in the Customizer (Theme → Layout) and it is saved on the profile as
+ * phone_theme.layout, so every visitor sees it (validator: supabase/migrations/0066_phone_layout_preset.sql).
+ * A visitor may still choose another layout for their own device; that override is kept in this
+ * browser's localStorage under `fy:phone-preset:<userId>` and applies only on this device. With no
+ * local override the owner's layout is used.
  *
- * It is a device preference, kept in this browser's localStorage under a key that includes the
- * signed-in user id (`fy:phone-preset:<userId>`), so two accounts on one phone each keep their own.
- * A stored value that is not one of the three presets falls back to 'focused'. A storage failure is
- * returned as a plain sentence for the UI to show: it is never thrown, and never silently dropped.
+ * Either way the choice is PRESENTATION ONLY. It never changes any saved data: 'Media' only changes
+ * the order the same cards are drawn in, and the other two only change spacing. Switching back
+ * restores exactly what was saved.
+ *
+ * An unknown saved value falls back to 'focused'. A storage failure is returned as a plain sentence
+ * for the UI to show: it is never thrown, and never silently dropped.
  *
  * The CSS that applies each preset lives in src/ui/phoneProfile.css (`.page.phoneview[data-preset=…]`).
  */
+
+import { cleanPhoneTheme } from './phoneLayout.js';
 
 const PREFIX = 'fy:phone-preset:';
 
@@ -55,6 +61,32 @@ export function savePreset(userId, preset, { storage = defaultStore() } = {}) {
   if (!storage) return { ok: false, preset: value, error: STORAGE_BLOCKED };
   try { storage.setItem(presetKey(userId), value); return { ok: true, preset: value, error: null }; }
   catch { return { ok: false, preset: value, error: STORAGE_SAVE_FAILED }; }
+}
+
+/** This device's EXPLICIT choice for one account, or null when it never made one. null means the
+ *  profile's own layout (phone_theme.layout) is used; the visitor has not overridden it.
+ *  -> { preset, error } like loadPreset, with `preset` null when nothing is stored. Never throws. */
+export function loadChoice(userId, { storage = defaultStore() } = {}) {
+  if (!storage) return { preset: null, error: STORAGE_BLOCKED };
+  let raw;
+  try { raw = storage.getItem(presetKey(userId)); } catch { return { preset: null, error: STORAGE_BLOCKED }; }
+  return { preset: raw == null ? null : normalisePreset(raw), error: null };
+}
+
+/** The layout the OWNER saved for every visitor: phone_theme.layout, or 'focused' when it is
+ *  missing or not one of the three. Never throws. */
+export function layoutFromTheme(phoneTheme) {
+  const raw = phoneTheme && typeof phoneTheme === 'object' && !Array.isArray(phoneTheme) ? phoneTheme.layout : undefined;
+  return normalisePreset(raw);
+}
+
+/** The phone_theme a save should write: the cleaned bg_image / font_size, plus the owner's layout.
+ *  The database validator (0066) accepts `layout` as one of the three ids and nothing else. */
+export function phoneThemeForSave(phoneTheme) {
+  const out = cleanPhoneTheme(phoneTheme);
+  const raw = phoneTheme && typeof phoneTheme === 'object' && !Array.isArray(phoneTheme) ? phoneTheme.layout : undefined;
+  if (typeof raw === 'string' && PRESET_IDS.includes(raw)) out.layout = raw;
+  return out;
 }
 
 /** The order the flow cards are drawn in for a preset.

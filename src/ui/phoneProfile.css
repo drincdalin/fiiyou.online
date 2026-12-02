@@ -6,23 +6,43 @@
    Cards that use phone_layout (order / w / h) get the `.ph-card` marker
    class; `order`, `width` and `height` are set inline from the saved values
    (1 unit = 1/1000 of the cards column width, capped to 100% width).
-   A card hidden on phone (visible: false) is simply not rendered, and its
-   stickers re-pin per their own phone_layout or sit at the top of the column.
+   A card hidden on phone (visible: false) is simply not rendered. Stickers
+   are not attached to cards here: each one has its own place on the page
+   (see the free sticker layer below).
    ====================================================================== */
 
 .cw.ph-card { min-width: 0; }
 
-/* Phone preview editing (App.jsx): a sticker is focusable there and can be dragged, or nudged with the
-   arrow keys, to set its phone position. The grab cursor comes from .sticker.edit; this is its focus ring. */
-.sticker.edit:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+/* ---------- phone stickers: free on the page, not inside a card ----------
+   App.jsx draws every sticker of the phone page in one absolutely positioned layer over the frame
+   (`.ph-stickers`: inset 0 = the frame's padding box, the very box the % values are measured in).
+   Each sticker sets its own left / top / width / rotation / z inline (PhoneSticker in App.jsx), so
+   x / y are its centre and w its width, all in % of the page (src/lib/phoneLayout.js). */
 
-/* Dragging on a phone: the horizontal axis belongs to the sticker, the vertical one to the page. A swipe
-   that starts on a sticker must still scroll the profile, so touch-action is pan-y here rather than the
-   none styles.css puts on every editable sticker (this file loads last, so it wins). Only the sticker
-   actually being dragged claims the pointer outright (`ph-drag`, added by App.jsx for the length of one
-   drag), and its raised z-index is set inline there so no saved z value is touched. */
-.page.phoneview .sticker.edit { touch-action: pan-y; }
-.page.phoneview .sticker.ph-drag { touch-action: none; }
+/* ONE named value for the layer's place in the stack: a sticker always draws OVER every block of the
+   phone page — the pinned header (avatar, name plate, headline, music card) is z 30, the cards are
+   `position: relative` with z-index auto — and under the app's own fixed chrome, which lives outside
+   `.page` (`.page` is `isolation: isolate`, so nothing in here can climb over the nav at 40, the
+   customizer at 45 or the sheets at 1000+). Stickers are ordered among THEMSELVES by each one's
+   inline z-index (100 + its saved `z`), which also keeps a sticker's grip above its own image. */
+.page.phoneview { --ph-sticker-z: 35; }
+.page.phoneview .ph-stickers { position: absolute; inset: 0; z-index: var(--ph-sticker-z); pointer-events: none; }
+
+/* Pointer. The layer takes none, and so does a sticker's own box: only its IMAGE (while the page
+   can be edited) and, once selected, its grip ever catch a press — the rest passes straight through,
+   so a sticker lying over the name or the music card never eats a tap meant for them. The press
+   still reaches the sticker element itself: pointerdown bubbles from the image up to it. */
+.page.phoneview .ph-stickers .sticker,
+.page.phoneview .ph-stickers .sticker.edit { pointer-events: none; }
+.page.phoneview .ph-stickers .sticker.edit img { pointer-events: auto; touch-action: none; }   /* touch-action repeated here because this file loads last */
+.page.phoneview .ph-stickers .sticker.sel .grip { pointer-events: auto; }
+
+/* Focus + touch. A phone sticker moves in BOTH axes, so a touch that starts on it belongs to the
+   sticker, not the page: touch-action none (styles.css says the same for .sticker.edit; repeated
+   here because this file loads last). The grab cursor comes from .sticker.edit; this is the focus
+   ring, the app's own. */
+.page.phoneview .ph-stickers .sticker.edit { touch-action: none; }
+.sticker.edit:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
 /* ======================================================================
    PHONE HEADER (pinned) AND THE THREE LAYOUT PRESETS

@@ -244,7 +244,7 @@ export function PostCard({ p, me, img, go, onChange, onDelete, notify, expanded 
     {rep && <ReportModal target={{ type: 'post', id: p.id }} onClose={() => setRep(false)} notify={notify} />}
     {repC && <ReportModal target={{ type: 'post_comment', id: repC }} onClose={() => setRepC(null)} notify={notify} />}
     {ctx && <PostContextMenu x={ctx.x} y={ctx.y} liked={!!p.liked} onLike={likeNow} onCopy={copyLink} onOpen={() => go('post', p.id)} onClose={() => setCtx(null)} />}
-    {shr && <PostShareModal p={p} img={img} onClose={() => setShr(false)} notify={notify} />}
+    {shr && <PostShareModal p={p} img={img} photos={[p.image_path, ...(p.extra_images || [])]} onClose={() => setShr(false)} notify={notify} />}
   </article>);
 }
 

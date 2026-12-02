@@ -1,55 +1,85 @@
-// stickerDrag.js: the pure geometry and gesture rules behind dragging a sticker on a phone profile.
+// stickerDrag.js: the pure geometry and gesture rules behind dragging and resizing a sticker on a
+// phone profile.
 //
-// The coordinate model lives in src/ui/stickerAnchor.js: a sticker's x is in UNITS of the ANCHOR's
-// own rendered width (1 unit = 1/1000 of it), so the same stored value means the same fraction of
-// the card on a 320px phone, a 360px phone and a 414px phone, and inside every phone preset.
-// Everything a drag needs is therefore measured against the anchor's own getBoundingClientRect —
-// never the window width and never the size of the phone frame — and this module converts between
-// that box and the units, both ways.
-//
-// Nothing here touches the DOM: the caller passes the numbers in, so the rules can be tested at the
-// exact widths a phone really has (tests/client/stickerDrag.test.mjs).
+// A phone sticker is free: x and y are its centre as a percentage of the phone page width and
+// height, and w is its width as a percentage of the page width. Nothing here touches the DOM: the
+// caller passes the page's on-screen box in, so the rules can be tested at the exact widths a
+// phone really has (tests/client/stickerDrag.test.mjs).
+import { STICKER_W_MIN, STICKER_W_MAX } from './phoneLayout.js';
 
-export const UNITS = 1000;          // keep in sync with stickerAnchor.js: 1 unit = 1/1000 of the anchor
-export const DRAG_THRESHOLD = 8;    // px a pointer must travel before it is a drag; less than that is a tap
-const KEEP = 0.25;                  // share of a sticker that must stay over its anchor (styles.css, v21)
+export const DRAG_THRESHOLD = 8;   // px a pointer must travel before it is a drag; less than that is a tap
+export const KEY_STEP = 1;         // arrow keys move the centre this many % of the page
+export const KEY_STEP_BIG = 5;     // shift + arrow
+export const KEY_RESIZE = 5;       // + and - change the width this many % of the page
 
-/** Screen px -> units from the anchor's padding-box left.
- *  anchorWidth = the px width the units are measured against: a card's own width, and for the
- *  sidebar anchors the avatar's width — exactly like anchorUnit() in stickerAnchor.js. */
-export function clientXToUnits(clientX, anchorLeft, anchorWidth) {
-  if (!Number.isFinite(clientX) || !Number.isFinite(anchorLeft) || !(anchorWidth > 0)) return 0;
-  return ((clientX - anchorLeft) * UNITS) / anchorWidth;
+/** Screen px -> percentage of a box that starts at `start` and is `size` px wide/tall. */
+export function clientToPct(client, start, size) {
+  if (!Number.isFinite(client) || !Number.isFinite(start) || !(size > 0)) return 0;
+  return ((client - start) * 100) / size;
 }
 
-/** The inverse of clientXToUnits: where a sticker's left edge lands on screen for a unit value. */
-export function unitsToClientX(units, anchorLeft, anchorWidth) {
-  if (!Number.isFinite(anchorLeft) || !(anchorWidth > 0)) return 0;
-  return Number.isFinite(units) ? anchorLeft + (units * anchorWidth) / UNITS : anchorLeft;
+/** The inverse of clientToPct: where a percentage lands on screen. */
+export function pctToClient(pct, start, size) {
+  if (!Number.isFinite(start) || !(size > 0)) return 0;
+  return Number.isFinite(pct) ? start + (pct * size) / 100 : start;
 }
 
-/** Clamp a sticker's left edge (in units) so it cannot be dragged off the screen by accident: at
- *  least a quarter of the sticker stays over the anchor's padding box (minU..maxU in its units,
- *  normally 0 and the anchor's width) on each side — the same rule the CSS clamp in styles.css v21
- *  already holds it to, so the saved value always matches what was on screen.
- *  `from` = where the sticker is now: a sticker hanging further out than that (saved that way, which
- *  is allowed) keeps its place and can only be pushed back in, never teleported inside on the first
- *  pixel of a drag. Returns a whole unit: x is saved as an integer. */
-export function clampUnits(units, stickerWUnits, minU = 0, maxU = UNITS, from = null) {
-  const w = Math.max(0, Number(stickerWUnits) || 0), keep = w * KEEP;
-  const lo0 = Math.min(minU, maxU) - keep;          // it may hang over the left edge by a quarter ...
-  const hi0 = Math.max(minU, maxU) - (w - keep);    // ... and over the right edge by the same
-  const lo = Number.isFinite(from) ? Math.min(lo0, from) : lo0;
-  const hi = Number.isFinite(from) ? Math.max(hi0, from) : hi0;
-  const u = Number.isFinite(units) ? units : lo;
-  return Math.round(Math.max(lo, Math.min(hi, u))); // CSS clamp() order, in case lo > hi (sticker wider than anchor)
+/** Keep a percentage inside [lo, hi] (the page by default); a non-number falls back to lo. */
+export function clampPct(v, lo = 0, hi = 100) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return lo;
+  return Math.min(hi, Math.max(lo, n));
+}
+
+/** Two decimals, the precision cleanPhoneLayout keeps: what is drawn is what is saved. */
+const dp2 = (n) => Math.round(n * 100) / 100;
+
+/** A screen-pixel travel as a percentage of a page axis (0 when the page has no size yet). */
+const travelPct = (px, size) => (size > 0 ? (Number(px) || 0) * 100 / size : 0);
+
+/** Where a sticker's centre goes after a drag: start = { x, y } in %, the travel in screen px.
+ *  The centre is kept on the page (0..100 on both axes); returns { x, y } in %. */
+export function movePct(start, dxPx, dyPx, pageW, pageH) {
+  const x = Number.isFinite(start?.x) ? start.x : 50, y = Number.isFinite(start?.y) ? start.y : 50;
+  return {
+    x: dp2(clampPct(x + travelPct(dxPx, pageW))),
+    y: dp2(clampPct(y + travelPct(dyPx, pageH))),
+  };
+}
+
+/** Where a sticker's width goes after dragging its corner grip. w = the width now, in %.
+ *  Normally the width follows the pointer horizontally; with Shift it follows the distance from the
+ *  sticker's centre instead (dist / startDist), so the sticker grows evenly, keeping its shape.
+ *  Clamped to STICKER_W_MIN..STICKER_W_MAX. */
+export function resizeW(w, dxPx, { dist = 0, startDist = 0, pageW = 0, shift = false } = {}) {
+  const from = Number.isFinite(w) ? w : STICKER_W_MIN;
+  const next = shift && startDist > 0 && dist > 0 ? from * (dist / startDist) : from + travelPct(dxPx, pageW);
+  return dp2(clampPct(next, STICKER_W_MIN, STICKER_W_MAX));
+}
+
+/** Arrow keys: the centre moves KEY_STEP % of the page (KEY_STEP_BIG % with Shift).
+ *  Returns { x, y }, or null when the key is not an arrow. */
+export function keyMove(start, key, big = false) {
+  const step = big ? KEY_STEP_BIG : KEY_STEP;
+  const dx = key === 'ArrowRight' ? step : key === 'ArrowLeft' ? -step : 0;
+  const dy = key === 'ArrowDown' ? step : key === 'ArrowUp' ? -step : 0;
+  if (!dx && !dy) return null;
+  const x = Number.isFinite(start?.x) ? start.x : 50, y = Number.isFinite(start?.y) ? start.y : 50;
+  return { x: dp2(clampPct(x + dx)), y: dp2(clampPct(y + dy)) };
+}
+
+/** + / - keys: the width changes KEY_RESIZE % of the page. dir = 1 grows, -1 shrinks. */
+export function keyResize(w, dir) {
+  const from = Number.isFinite(w) ? w : STICKER_W_MIN;
+  return dp2(clampPct(from + KEY_RESIZE * (dir < 0 ? -1 : 1), STICKER_W_MIN, STICKER_W_MAX));
 }
 
 /** What the pointer has become after travelling (dx, dy) px from where it went down:
  *  - 'tap':    under the threshold — not a move yet, so a finger that stops here never moves anything;
- *  - 'drag':   past the threshold and mostly horizontal — the sticker takes the pointer;
- *  - 'scroll': past the threshold but mostly vertical — leave it to the browser, so the page scrolls.
- *  allowVertical = a mouse (there is no page to pan): any direction past the threshold drags. */
+ *  - 'drag':   past the threshold — the sticker takes the pointer (on a phone both axes move it);
+ *  - 'scroll': only when `allowVertical` is false and the travel is mostly vertical, so a list can
+ *              still scroll instead of dragging the sticker.
+ *  allowVertical = true for a mouse and for a phone page, where the gesture belongs to the sticker. */
 export function dragIntent(dx, dy, { threshold = DRAG_THRESHOLD, allowVertical = false } = {}) {
   const x = Number(dx) || 0, y = Number(dy) || 0;
   if (Math.hypot(x, y) < threshold) return 'tap';

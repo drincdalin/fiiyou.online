@@ -26,11 +26,8 @@
 .obhint { margin: 0; font-size: var(--fs-sm); }
 .obnote { margin: 0; padding: .55rem .8rem; border: 1px solid var(--accent); border-radius: 14px; font-weight: 650; }
 
-/* step body: slides in from the side it came from */
-.obstep { flex: 1 1 auto; min-height: 0; display: grid; align-content: start; gap: 16px; overflow-y: auto; overscroll-behavior: contain; padding: 3px 3px 6px; margin: -3px -3px 0; scrollbar-width: thin; animation: obin var(--dur-3) var(--ease-out) backwards; }
-.obstep[data-dir="-1"] { animation-name: obin-back; }
-@keyframes obin { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
-@keyframes obin-back { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+/* step body: every step arrives the same way, a short fade and a 6px rise */
+.obstep { flex: 1 1 auto; min-height: 0; display: grid; align-content: start; gap: 16px; overflow-y: auto; overscroll-behavior: contain; padding: 3px 3px 6px; margin: -3px -3px 0; scrollbar-width: thin; animation: enter var(--dur-3) var(--ease-out) backwards; }
 
 /* chips */
 .obchips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -47,7 +44,7 @@
 .obvibes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .obvibe { position: relative; display: grid; gap: 5px; cursor: pointer; min-width: 0; }
 .obvibe input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
-.obpv { display: grid; grid-template-rows: 9px 1fr; gap: 4px; aspect-ratio: 1 / .92; padding: 4px; border-radius: 12px; border: 2px solid var(--g3); overflow: hidden; box-sizing: border-box; transition: border-color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out); }
+.obpv { display: grid; grid-template-rows: 9px 1fr; gap: 4px; aspect-ratio: 1 / .92; padding: 4px; border-radius: 12px; border: var(--bd) solid var(--g3); overflow: hidden; box-sizing: border-box; transition: border-color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out); }
 .obpv-bar { display: flex; align-items: center; gap: 3px; padding: 0 3px; border: 1px solid; border-radius: 4px; }
 .obpv-bar i { display: block; width: 8px; height: 3px; border-radius: 2px; flex: none; }
 .obpv-card { position: relative; display: grid; align-content: center; gap: 3px; padding: 4px 5px; border: 1px solid; min-width: 0; }
@@ -71,8 +68,8 @@
 .obpick:active { transform: scale(.97); }
 .obpick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; z-index: 1; border-radius: 50%; }
 .obpick:focus-within { outline: 2px solid var(--accent-fg); outline-offset: 4px; }
-.obpick .av { border: 2px dashed var(--g4); }
-.obcam { position: absolute; right: 2px; bottom: 2px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--on-accent); border: 3px solid var(--g1); }
+.obpick .av { border: var(--bd) dashed var(--g4); }
+.obcam { position: absolute; right: 2px; bottom: 2px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--on-accent); border: var(--bd) solid var(--g1); }
 .obcam svg { flex: none; }
 /* pressed Next with no photo yet: the circle turns red-ish and the message below (the footer) shakes once */
 .obpick.needs .av { border-color: var(--red-fg); }
@@ -114,7 +111,7 @@
 .obnav .ghost.obback, .obnav .obback-gap { flex: none; align-self: center; width: var(--s-12); height: var(--s-12); min-height: var(--s-12); padding: 0; }
 .obskip { justify-self: center; font-size: var(--fs-sm); }
 
-.obsearch { display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--g1); border: 1px solid var(--g3); border-radius: 12px; transition: border-color .15s, box-shadow .15s; }
+.obsearch { display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--g1); border: 1px solid var(--g3); border-radius: 12px; transition: border-color var(--dur-1), box-shadow var(--dur-1); }
 .obsearch svg { flex: none; color: var(--muted); }
 .authcard .obsearch input, .authcard .obsearch input:hover, .authcard .obsearch input:focus { flex: 1; min-width: 0; background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; outline: 0 !important; padding: .6rem 0; font-size: 1rem; }
 .obsearch:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring, color-mix(in srgb, var(--accent) 25%, transparent)); }

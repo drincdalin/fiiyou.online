@@ -10,6 +10,7 @@ import { captureInvite } from '../lib/invite.js';
 import { recordInviteVisit } from '../api/invites.js';
 import { captureInstall } from './install.js';
 import { watchKeyboard, fixAndroidInset } from './viewport.js';
+import './tokens.css';      // every design token, declared once (loads first: the other sheets read them)
 import './styles.css';
 import './design.css';
 import './ui-theme.css';
@@ -30,6 +31,7 @@ import './feedFinish.css';     // final finish for Home: post cards, mentions, s
 import './pullRefresh.css';   // pull-to-refresh on touch screens
 import './feedTuner.css';   // Feed Tuner: the tuner, the line above the feed and the first-time launch card (loads after fintech.css so it has the last word)
 import './phoneProfile.css';// phone profile per-device layout/theme (loads last so it has the final word)
+import './homepage.css';    // one square button, tile and tab (docs/DESIGN_HOMEPAGE.md §4.1–4.3; loads last, profiles excluded)
 
 bootRouter();       // old /#/... links become real paths
 const inviter = captureInvite({ base: import.meta.env.BASE_URL.replace(/\/$/, '') });   // /invite/<username>: remember who invited you, then show the normal page

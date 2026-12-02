@@ -30,11 +30,17 @@ export default function Player({ src, title, artist, cover, cid, children }) {
   const mine = !!track && !!p.current && p.current.key === track.key;
   const playing = mine && p.playing; const busy = mine && p.busy;
   const pic = useCover(track, CFG.autoThumbnail || mine);
+  // This profile's picture changed (a newly saved cover, or the upload removed): any queue entry for the same song takes it at once,
+  // so the dock and the queue never keep showing the old thumbnail until it is replayed. Nothing is reordered or restarted.
+  useEffect(() => {
+    if (!track || !p.queue.some((t) => t.videoId === track.videoId && t.cover !== track.cover)) return;
+    a.setCover(track);
+  }, [a, track, p.queue]);
   const [added, setAdded] = useState(false); const addTimer = useRef(0);
   useEffect(() => () => clearTimeout(addTimer.current), []);
   if (!track) return null;
 
-  const hasCover = !!(track.cover || (track.videoId && (CFG.autoThumbnail || mine)));
+  const hasCover = !!(track.cover || track.videoId);   // a YouTube track always keeps its art box (placeholder until the picture is known), so nothing moves when play is pressed
   const shownTitle = (mine && p.current.title) || title || 'Untitled'; const shownArtist = (mine && p.current.artist) || artist || '';
   const shownVol = p.muted ? 0 : p.volume;
   const press = () => { if (track.kind === 'yt') a.preload(); };

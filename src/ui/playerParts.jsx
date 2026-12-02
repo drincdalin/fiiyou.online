@@ -1,22 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { CircleNotch, Pause, Play, SpeakerHigh, SpeakerLow, SpeakerNone, SpeakerX } from '@phosphor-icons/react';
 import { probeYtCover } from '../lib/youtube.js';
+import { chooseCover } from '../lib/playerQueue.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /** A url() value that cannot break out of the CSS string it is placed in. */
 export const cssUrl = (u) => (u ? `url("${String(u).replace(/["\\\n\r]/g, encodeURIComponent)}")` : 'none');
 
-/** The best cover for a track: its own uploaded cover, else the best YouTube thumbnail that really exists. null while unknown / not allowed to look.
+/** The best cover for a track: its own uploaded cover (which always wins), else the best YouTube thumbnail that really exists. null while unknown / not allowed to look.
  *  `remote=false` = do not ask YouTube for a picture (privacy switch in musicConfig.js). */
 export function useCover(track, remote = true) {
-  const own = track && track.cover; const id = track && track.videoId;
-  const [res, setRes] = useState(() => (own ? { url: own, lb: false } : null));
+  const own = (track && track.cover) || ''; const id = track && track.videoId;
+  const [res, setRes] = useState(() => chooseCover(track));
   useEffect(() => {
-    if (own) { setRes({ url: own, lb: false }); return undefined; }
+    if (own) { setRes(chooseCover(track)); return undefined; }   // shown at once, and never replaced by a YouTube thumbnail (see chooseCover)
     setRes(null);
     if (!id || !remote) return undefined;
-    let live = true; probeYtCover(id).then((r) => { if (live) setRes(r); });
+    let live = true; probeYtCover(id).then((r) => { if (live) setRes(chooseCover(track, r)); });
     return () => { live = false; };
   }, [own, id, remote]);
   return res;

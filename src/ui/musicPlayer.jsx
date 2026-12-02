@@ -188,6 +188,9 @@ function makeController({ R, clock, S, mountRef }) {
       if (before && before.qid === qid) loadTrack(after, R.current.want);
     },
     clearUpcoming: () => { dispatch({ type: 'clear-upcoming' }); },
+    /** The picture a song's card now shows (a new saved upload, or its removal): every queue entry for that same video takes it,
+     *  so the dock and the queue stop showing the old thumbnail without the song being replayed. Order and playback untouched. */
+    setCover(input) { const t = toTracks(input)[0]; if (t) dispatch({ type: 'cover', videoId: t.videoId, cover: t.cover }); },
     stop() { dispatch({ type: 'clear' }); stopAll(); },
     toggleShuffle: () => { dispatch({ type: 'shuffle', on: !R.current.q.shuffle }); },
     cycleRepeat: () => { const m = R.current.q.repeat; dispatch({ type: 'repeat', mode: m === 'off' ? 'all' : m === 'all' ? 'one' : 'off' }); },
@@ -206,7 +209,7 @@ const INERT_SNAP = { position: 0, duration: 0, buffered: 0 };   // one object: u
 const inertClock = { get: () => INERT_SNAP, subscribe: () => () => {} };
 const IDLE = { current: null, queue: [], index: -1, shuffle: false, repeat: 'off', status: 'idle', playing: false, busy: false, error: null, volume: 0.7, muted: false, expanded: false, videoOpen: false, vinyl: false, hasTrack: false };
 const NOOP = () => {};
-const INERT = Object.fromEntries(['play', 'toggle', 'pause', 'resume', 'next', 'prev', 'seek', 'seekBy', 'setVolume', 'setMuted', 'toggleMute', 'enqueue', 'playNext', 'jump', 'remove', 'clearUpcoming', 'stop', 'toggleShuffle', 'cycleRepeat', 'retry', 'preload', 'setExpanded', 'setVideoOpen', 'setVinyl', 'registerSlot'].map((k) => [k, NOOP]));
+const INERT = Object.fromEntries(['play', 'toggle', 'pause', 'resume', 'next', 'prev', 'seek', 'seekBy', 'setVolume', 'setMuted', 'toggleMute', 'enqueue', 'playNext', 'jump', 'remove', 'clearUpcoming', 'setCover', 'stop', 'toggleShuffle', 'cycleRepeat', 'retry', 'preload', 'setExpanded', 'setVideoOpen', 'setVinyl', 'registerSlot'].map((k) => [k, NOOP]));
 
 export function MusicPlayerProvider({ children }) {
   const [prefs] = useState(readPrefs);

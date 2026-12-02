@@ -5,40 +5,11 @@
    appTheme.js sets --t-* (the 7 theme colours) plus the few computed values
    (--on-accent, --accent-fg, --shade, ...) on <html>. Everything below is derived
    from those with color-mix(), so there is no fixed grey, white, black, yellow,
-   red or green left in the chrome. The values in this :root block are the
-   Mono (black & white) defaults, used before sign-in and as the fallback.
+   red or green left in the chrome. The Mono (black & white) defaults, used before
+   sign-in and as the fallback, are declared in tokens.css.
    ====================================================================== */
 
-:root {
-  /* inputs from appTheme.js (Mono defaults) */
-  --t-bg: #000000; --t-frame: #0a0a0a; --t-card: #111111; --t-border: #2f2f2f; --t-text: #f2f2f2; --t-link: #ffffff;
-  --accent: #ffffff; --on-accent: #000000; --accent-fg: #ffffff; --on-accent-fg: #000000; --link-fg: #ffffff;
-  --notice: #ffffff; --on-notice: #000000; --green: #ffffff; --on-green: #000000;
-  --red: #d92d35; --on-red: #ffffff; --red-fg: #ff6b72; --verified: #1d9bf0; --pink: #ffffff; --on-pink: #000000;
-  --shade: #000000; --scheme: dark;
-  --map-filter: invert(1) hue-rotate(180deg) grayscale(1) brightness(.82) contrast(1.15);
-
-  /* surfaces and text, derived */
-  --g0: var(--t-bg);
-  --g1: var(--t-card);
-  --g2: color-mix(in srgb, var(--t-card) 86%, var(--t-text));
-  --g3: var(--t-border);
-  --g4: color-mix(in srgb, var(--t-border) 70%, var(--t-text));
-  --hover: color-mix(in srgb, var(--t-card) 80%, var(--t-text));
-  --ink: var(--t-text);
-  --ink2: color-mix(in srgb, var(--t-text) 80%, var(--t-bg));
-  --muted: color-mix(in srgb, var(--t-text) 70%, var(--t-bg));   /* was 60%: small grey text did not reach the 4.5:1 contrast WCAG AA asks for */
-  --yellow: var(--notice);                      /* legacy name: "notice" colour = accent */
-  --ring: color-mix(in srgb, var(--accent-fg) 38%, transparent);
-
-  /* shading and overlays */
-  --edge: color-mix(in srgb, var(--shade) 40%, transparent);
-  --lift: 0 3px 0 color-mix(in srgb, var(--shade) 60%, transparent);
-  --lift-lg: 0 4px 0 color-mix(in srgb, var(--shade) 55%, transparent), 0 18px 44px -14px color-mix(in srgb, var(--shade) 80%, transparent);
-  --scrim: color-mix(in srgb, var(--t-bg) 82%, transparent);       /* bars floating over a map or photo */
-  --scrim-hi: color-mix(in srgb, var(--t-bg) 92%, transparent);
-  --scrim-lo: color-mix(in srgb, var(--t-bg) 68%, transparent);
-}
+/* tokens (surfaces, type, motion, elevation, radii): tokens.css */
 
 body { background: var(--g0); color: var(--ink); }
 
@@ -83,9 +54,9 @@ input[type=file]::file-selector-button { background: var(--accent); color: var(-
 .safe .link:hover { color: var(--red); }
 
 /* ---------- range sliders / handles ---------- */
-input[type=range]::-webkit-slider-thumb { background: var(--accent); border: 3px solid var(--g0); box-shadow: 0 0 0 1px var(--accent); }
-input[type=range]::-moz-range-thumb { background: var(--accent); border: 3px solid var(--g0); }
-.grip { background: var(--ink); border: 3px solid var(--g0); }
+input[type=range]::-webkit-slider-thumb { background: var(--accent); border: var(--bd) solid var(--g0); box-shadow: 0 0 0 1px var(--accent); }
+input[type=range]::-moz-range-thumb { background: var(--accent); border: var(--bd) solid var(--g0); }
+.grip { background: var(--ink); border: var(--bd) solid var(--g0); }
 .sticker.sel { outline: 2px solid var(--ink); }
 .sticker.edit:hover { outline: 1px dashed color-mix(in srgb, var(--ink) 55%, transparent); }
 
@@ -116,27 +87,24 @@ input[type=range]::-moz-range-thumb { background: var(--accent); border: 3px sol
 .maphint { color: var(--accent-fg); }
 .sresults, .cand { background: var(--g1); color: var(--ink); }
 
-/* markers: normal = surface-on-ink, "hot" (has something new) = the accent, with a pulse so it never depends on hue */
-.mkp { background: var(--ink); color: var(--g0); border: 2px solid var(--g0); box-shadow: 0 2px 10px color-mix(in srgb, var(--shade) 65%, transparent);
-  transition: transform .18s var(--ease), box-shadow .18s; cursor: pointer; }
-.mkp.hot { background: var(--accent); color: var(--on-accent); animation: mk-pulse 2.4s ease-out infinite; }
-.mkf { border-color: var(--ink); box-shadow: 0 2px 8px color-mix(in srgb, var(--shade) 65%, transparent); transition: transform .18s var(--ease); cursor: pointer; }
+/* markers: normal = surface-on-ink, "hot" (has something new) = the accent, so it never depends on hue */
+.mkp { background: var(--ink); color: var(--g0); border: var(--bd) solid var(--g0); box-shadow: 0 2px 10px color-mix(in srgb, var(--shade) 65%, transparent);
+  transition: box-shadow var(--dur-1); cursor: pointer; }
+.mkp.hot { background: var(--accent); color: var(--on-accent); }   /* the accent fill IS the "something new" signal: no pulse, no motion */
+.mkf { border-color: var(--ink); box-shadow: 0 2px 8px color-mix(in srgb, var(--shade) 65%, transparent); cursor: pointer; }
 .mkq { background: var(--scrim); border-color: var(--accent); box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 22%, transparent); }
-@keyframes mk-pulse { 0% { box-shadow: 0 2px 10px color-mix(in srgb, var(--shade) 65%, transparent), 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
-  70%, 100% { box-shadow: 0 2px 10px color-mix(in srgb, var(--shade) 65%, transparent), 0 0 0 12px transparent; } }
 
-/* responsiveness: markers and map controls react to hover and press */
-.mk:hover .mkp { transform: rotate(-45deg) scale(1.16); }
+/* responsiveness: markers sit still on hover (no scale, no tilt: the pin shape is fixed); map controls still react on press */
 .mk:active .mkp { transform: rotate(-45deg) scale(.94); }
-.mk:hover .mkf { transform: scale(1.12); } .mk:active .mkf { transform: scale(.94); }
-.mapbar > button { transition: background .15s, border-color .15s, transform .12s var(--ease), box-shadow .12s; }
+.mk:active .mkf { transform: scale(.96); }
+.mapbar > button { transition: background var(--dur-1), border-color var(--dur-1), transform var(--dur-1) var(--ease-out), box-shadow var(--dur-1); }
 .mapbar > button:hover { border-color: var(--accent-fg); }
 .mapbar > button:active, .msearch .primary:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--edge); }
-.sresults button:not(.ghost), .cand button { transition: background .12s, transform .12s var(--ease); }
+.sresults button:not(.ghost), .cand button { transition: background var(--dur-1), transform var(--dur-1) var(--ease-out); }
 .sresults button:not(.ghost):active { transform: scale(.985); }
 .leaflet-container { touch-action: pan-x pan-y; -webkit-tap-highlight-color: transparent; }
-.leaflet-marker-icon { transition: opacity .15s; }
-.leaflet-fade-anim .leaflet-tile { transition-duration: .12s; }
+.leaflet-marker-icon { transition: opacity var(--dur-1); }
+.leaflet-fade-anim .leaflet-tile { transition-duration: var(--dur-1); }
 .sheet { overscroll-behavior: contain; scrollbar-width: thin; }
 .sheet > * { min-width: 0; }
 
@@ -160,8 +128,8 @@ button.ghost[aria-label], .cm > .ghost.sm { align-self: flex-start; flex: none; 
    ====================================================================== */
 
 /* shadows: only FILLED things lift (primary, selected tab/nav item, liked). Outlined buttons stay flat, so there is no
-   dark stripe under a button sitting on a dark panel. The lift is a clean 2px step instead of 3px. */
-:root { --lift: 0 2px 0 color-mix(in srgb, var(--shade) 55%, transparent); }
+   dark stripe under a button sitting on a dark panel. The lift is a clean 2px step instead of 3px.
+   The token itself is in tokens.css (--lift: none). */
 .ghost, .filebtn, .arrow, .like, .mapbar > button, .msearch .primary, .lbx { box-shadow: none; }
 .like.on, .mapbar > button.on { box-shadow: var(--lift); }
 .ghost:active:not(:disabled), .like:active, .filebtn:active { transform: translateY(1px); box-shadow: none; }
@@ -186,10 +154,10 @@ input:disabled, select:disabled, textarea:disabled { opacity: .55; cursor: not-a
 
 /* feel: every control eases in the same way */
 .primary, .ghost, .like, .tabs button, .filebtn, .arrow, .menu button, .crow2, .row, .chip, .preset, .top :is(button, a) {
-  transition: background .15s, border-color .15s, color .15s, box-shadow .15s, transform .1s var(--ease), filter .15s;
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1), box-shadow var(--dur-1), transform var(--dur-1) var(--ease-out), filter var(--dur-1);
 }
-.menu { transform-origin: top right; animation: rise .16s var(--ease); }
-.card, .post, .panel { transition: border-color .15s; }
+.menu { transform-origin: top right; animation: enter var(--dur-2) var(--ease-out); }
+.card, .post, .panel { transition: border-color var(--dur-1); }
 .post:hover, .panel:hover { border-color: var(--g4); }
 .page .card:hover { border-color: var(--border); }
 
@@ -202,7 +170,7 @@ input:disabled, select:disabled, textarea:disabled { opacity: .55; cursor: not-a
 ::placeholder { color: var(--muted); opacity: 1; }
 :where(a:not(.pl, .ilink)) { color: var(--link-fg); }   /* links inside the app (people, posts, tags) keep the colour of the text around them; see profileLinks.css */
 .page a, .page .link { color: var(--link); }
-hr { border: 0; border-top: 2px solid var(--g3); }
+hr { border: 0; border-top: var(--bd) solid var(--g3); }
 img { image-rendering: auto; }
 .tabs, .seg, .cbody, .sheet, .clist, .msgs { scrollbar-width: thin; scrollbar-color: var(--g4) transparent; }
 @media (max-width: 700px) { .nav { box-shadow: 0 -1px 0 var(--g3); } .sheet, .cz { box-shadow: 0 -12px 32px -18px color-mix(in srgb, var(--shade) 70%, transparent); } }
@@ -220,7 +188,7 @@ img { image-rendering: auto; }
 .authlead { margin: 0; font-size: 0.9375rem; font-weight: 500; color: var(--muted); }
 /* plain text tabs with an underline, like a normal sign-in form */
 .authtabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0; padding: 0; border: 0; border-bottom: 1px solid var(--g3); border-radius: 0; background: none; }
-.authtabs button { border: 0; background: none; padding: .7rem .5rem; margin-bottom: -1px; border-bottom: 2px solid transparent; border-radius: 0; font-weight: 700; color: var(--muted); transition: color .15s, border-color .15s; }
+.authtabs button { border: 0; background: none; padding: .7rem .5rem; margin-bottom: -1px; border-bottom: var(--bd) solid transparent; border-radius: 0; font-weight: 700; color: var(--muted); transition: color var(--dur-1), border-color var(--dur-1); }
 .authtabs button:hover { background: none; color: var(--ink); }
 .authtabs button.on { background: none; color: var(--ink); border-bottom-color: var(--ink); box-shadow: none; }
 .authcard input { border-width: 1px; border-radius: 10px; font-weight: 500; }
@@ -239,7 +207,7 @@ img { image-rendering: auto; }
    ====================================================================== */
 .menu { min-width: min(272px, calc(100vw - 20px)); padding: 8px; gap: 2px; }
 .menu button { padding: .62rem .75rem; gap: 12px; font-weight: 700; white-space: nowrap; color: var(--ink2); }
-.menu button svg { flex: none; color: var(--muted); transition: color .15s; }
+.menu button svg { flex: none; color: var(--muted); transition: color var(--dur-1); }
 .menu button:hover { color: var(--ink); } .menu button:hover svg { color: var(--ink); }
 .menu .msep { border: 0; height: 2px; margin: 6px 4px; background: var(--g3); }
 .menu .mhead { padding: .6rem .65rem; border-radius: var(--rad-m); color: var(--ink); background: var(--g2); }
@@ -269,8 +237,7 @@ img { image-rendering: auto; }
 /* ======================================================================
    REFINEMENT: lighter, calmer controls everywhere (thin borders, no hard lift, lighter type)
    ====================================================================== */
-:root { --lift: none; --rad-s: 8px; --rad-m: 10px; --rad-l: 12px; --rad-xl: 16px;
-  --lift-lg: 0 18px 44px -18px color-mix(in srgb, var(--shade) 80%, transparent); }
+/* the tokens this pass used to set here (--lift: none, --rad-s/m/l/xl, --lift-lg) are in tokens.css */
 body { font-weight: 500; }
 small, .muted { font-weight: 500; }
 .ptitle { font-weight: 750; }
@@ -285,7 +252,7 @@ input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 3px var(--ring); }
 .panel, .post, .clist, .cthread, .lbfoot, .snap.panel, .plain .row, .stats4 div, .aprev, .dsep, .evmeta, .pimg, .lbimg, .sresults, .cand, .maphint, .authtabs { border-width: 1px; }
 .comments, .cthread header, .cthread .inline { border-width: 1px; } .cthread .inline input { border-width: 1px; }
 .menu button { font-weight: 600; } .badge, .count { font-weight: 700; } .bub { font-weight: 500; } .who b, .cm b { font-weight: 650; }
-.crow2 { border-width: 1px; } .leaflet-bar { border-width: 1px !important; } .mkp, .mkf { border-width: 2px; }
+.crow2 { border-width: 1px; } .leaflet-bar { border-width: 1px !important; } .mkp, .mkf { border-width: var(--bd); }
 .alog p { border-bottom-width: 1px; } input[type=file] { border-width: 1px; }
 
 /* sidebar buttons on a profile: compact, one line */

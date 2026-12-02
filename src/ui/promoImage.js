@@ -1,18 +1,22 @@
 import { FONT_STACKS, THEME_DEFAULTS } from './theme.js';
 import { onColor, VERIFIED_BLUE } from './appTheme.js';
-import { profileUrl, shareFrame } from './storyImage.js';
+import { profileUrl, renderShareCard, shareFrame } from './storyImage.js';
 import { renderDesktop } from './desktopImage.js';
 import { createCss, createFx, createTextStyler } from './customCssRender.js';
+import { chooseCover } from '../lib/playerQueue.js';
+import { renderMusicCard } from './shareCards/music.js';
 
 /* ======================================================================
    promoImage.js: share cards (1080 x 1920).
 
-   Every card is a zoomed-in piece of the real profile page: the same
+   Two kinds. `wall` is a zoomed-in piece of the real profile page: the same
    frame, the same titled card panels, the same theme (colours, borders,
    radius, shadow, glass blur, fonts) and the same call-to-action pill as
    the full profile export. Nothing here is a separate "marketing" look.
+   `card`, `top8` and `vibe` are the flat posters (renderShareCard, and the
+   MUSIC card in shareCards/music.js).
 
-   The profile's "Fine-tune" rules (customCss) are drawn on every card:
+   The profile's "Fine-tune" rules (customCss) are drawn on the wall card:
    frame, avatar, name plate (and the stat tiles), music player and cards get
    their colours, borders, radius, padding, opacity, tilt, shadow and filter;
    text gets font, size, weight, case and letter-spacing; "Whole page" applies
@@ -20,9 +24,9 @@ import { createCss, createFx, createTextStyler } from './customCssRender.js';
    scaled up the same way the theme's own values are for a story.
 
    Templates:
-     card  - avatar (exact 220:250 ratio), name plate, stats, music, guestbook
-     top8  - the top friends card, 2 x 4 slots, open slots are dashed
-     vibe  - the music player, big, plus who is listening
+     card  - the flat poster: avatar as a full-bleed hero, name, headline
+     top8  - the flat poster with the first three friends
+     vibe  - the MUSIC card (shareCards/music.js), ON REPEAT
      wall  - one guestbook entry as it appears on the wall
      full  - the whole profile, laid out exactly like the desktop page
              (desktopImage.js: sidebar + cards, stickers included). It is as
@@ -65,19 +69,19 @@ export const PROMO_TEMPLATES = [
   {
     id: 'card',
     label: 'Say hi',
-    hint: 'Your avatar, name and stats, with a spot to say hi.',
+    hint: 'Your photo as a taped print, “say hi” written by hand, on your accent.',
     needs: () => true,
   },
   {
     id: 'top8',
     label: 'My top 8',
-    hint: 'Your top friends card, open slots included.',
+    hint: 'The first three people on your top friends.',
     needs: (d) => d.topFriends.length > 0,
   },
   {
     id: 'vibe',
-    label: 'On repeat',
-    hint: 'Your music player, blown up.',
+    label: 'Now playing',
+    hint: 'The track you cannot stop playing.',
     needs: (d) => !!(d.music && (d.music.title || d.music.artist)),
   },
   {
@@ -449,6 +453,135 @@ const compact = (value) => {
   return String(number);
 };
 
+/* ------------------------------------------- the flat posters (card, top8, vibe) */
+
+/** The card's short address: the profile URL without its scheme. */
+const displayUrlOf = (slug) => profileUrl(slug).replace(/^https?:\/\//, '');
+
+const plural = (n, word) => `${compact(n)} ${word}${Number(n) === 1 ? '' : 's'}`;
+
+/** The few lines of text a card shows: the headline, then the first about / text card. */
+const textOf = (profile, cards, interests) => {
+  const body = (cards || [])
+    .filter((c) => c && (c.type === 'about' || c.type === 'text'))
+    .map((c) => c.content?.body)
+    .filter((b) => String(b || '').trim())
+    .join('\n');
+  const bits = [profile.headline, body].filter((b) => String(b || '').trim());
+  if (!bits.length && interests?.length) bits.push(interests.join(' · '));
+  return bits.join('\n');
+};
+
+/** "Say hi" is the short card: the headline only. */
+const shortTextOf = (profile, interests) => {
+  const bits = [profile.headline].filter((b) => String(b || '').trim());
+  if (!bits.length && interests?.length) bits.push(interests.join(' · '));
+  return bits.join('\n');
+};
+
+/** The one small line: what they are playing, or how many friends and views they have. */
+const noteOf = (profile, music) => {
+  if (music && (music.title || music.artist)) {
+    return `♪ ${music.title || 'Unknown title'}${music.artist ? ` — ${music.artist}` : ''}`;
+  }
+  const friends = profile.friends ?? profile.friends_count;
+  return [
+    friends != null ? plural(friends, 'friend') : '',
+    profile.views != null ? plural(profile.views, 'view') : '',
+  ].filter(Boolean).join(' · ');
+};
+
+/* ------------------------------------------------------ the track's cover */
+
+/** Nothing the sheet waits for may hold it longer than this: a cover that never answers
+ *  is no cover. The post card waits the same 4 s (PostShare.jsx). */
+const COVER_LIMIT = 4000;
+
+function ceiling(work, ms = COVER_LIMIT) {
+  return new Promise((resolve) => {
+    const t = setTimeout(() => resolve(null), ms);
+    work.then((v) => { clearTimeout(t); resolve(v); }, () => { clearTimeout(t); resolve(null); });
+  });
+}
+
+/** The cover as a bitmap, fetched as a blob so a signed storage URL never taints the
+ *  canvas. null when it is missing, dead or slower than 4 s: the card then prints its
+ *  NO ARTWORK plate, never a blank one and never a card that waits forever. */
+async function coverBitmap(url) {
+  if (!url) return null;
+  return ceiling((async () => {
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    const blob = await r.blob();
+    if (typeof createImageBitmap === 'function') return await createImageBitmap(blob);
+    return URL.createObjectURL(blob);   // no createImageBitmap (old Safari): load it as an <img> instead
+  })());
+}
+
+/** card, top8 and vibe: one flat 9:16 poster each — a colour block, a hero, the title in a
+ *  solid label, a few lines, one small note and the footer. Never the page's chrome. */
+async function renderFlatCard(template, args = {}) {
+  const {
+    profile, theme, avatarSrc, music = null, interests = [], cards = [],
+    topFriends = [], slug = profile?.username, fontFamily = null,
+    musicMode = 'cover', musicTint,
+  } = args;
+
+  if (!profile) throw new Error('renderPromo requires a profile object');
+
+  const url = displayUrlOf(slug || profile.username);
+  const note = noteOf(profile, music);
+  const name = profile.display_name || profile.username || 'user';
+  const friendName = (f) => f.name || f.username || '';
+
+  if (template === 'top8') {
+    const friends = topFriends.slice(0, 8);
+    if (!friends.length) throw new Error('The "top8" promo requires top friends.');
+    return renderShareCard({
+      theme, fontFamily, url,
+      title: 'My top 8',
+      lines: [friends.slice(0, 3).map((f, i) => `${i + 1}  ${friendName(f)}`).join('\n')],
+      note: friends.length > 3 ? `+${friends.length - 3} more` : '',
+      heroSrc: friends[0].src,
+      heroInitial: friendName(friends[0]).charAt(0),
+    });
+  }
+
+  if (template === 'vibe') {
+    if (!music || !(music.title || music.artist)) throw new Error('The "vibe" promo requires music data.');
+    /* The track is the app's own (makeTrack's shape): the uploaded cover wins, and
+       chooseCover is the one rule for which picture that is. The card takes the
+       person's two colours under its own names — card_color -> paper, accent_color ->
+       accent — and with no cover at all (or one that fails) prints NO ARTWORK.
+       The sheet's two choices go straight through: the card owns the modes and the
+       tints, so an unknown one is cover / the first tint, never a broken field. */
+    const track = { title: music.title, artist: music.artist, cover: music.coverSrc, kind: music.kind };
+    const art = chooseCover(track);
+    return renderMusicCard({
+      track: {
+        title: track.title, artist: track.artist, kind: track.kind,
+        mode: musicMode, tint: musicTint,
+        cover: await coverBitmap(art && art.url),
+      },
+      owner: {
+        user: slug || profile.username,
+        theme: { paper: theme && theme.card_color, accent: theme && theme.accent_color },
+      },
+    });
+  }
+
+  /* the "say hi" card: the owner's own poster, the headline only */
+  return renderShareCard({
+    theme, fontFamily, url,
+    title: name,
+    lines: [shortTextOf(profile, interests)],
+    note,
+    heroSrc: avatarSrc,
+    heroInitial: String(name).charAt(0),
+    verified: !!profile.verified,
+  });
+}
+
 /* ------------------------------------------------------------------ main */
 
 export async function renderPromo({ template = 'card', format = 'story', ...args }) {
@@ -476,6 +609,12 @@ export async function renderPromo({ template = 'card', format = 'story', ...args
 
   if (!TEMPLATE_IDS.includes(template)) {
     throw new Error(`Unknown promo template: ${template}`);
+  }
+
+  /* ---- card, top8, vibe: the flat posters (see renderFlatCard) -------- */
+
+  if (template === 'card' || template === 'top8' || template === 'vibe') {
+    return renderFlatCard(template, args);
   }
 
   /* ---- full profile: the desktop page, as an image ------------------- */

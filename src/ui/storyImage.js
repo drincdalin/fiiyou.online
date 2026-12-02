@@ -528,3 +528,251 @@ export async function shareStory(canvas, slug) {
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   return 'downloaded';
 }
+
+/* ======================================================================
+   Share cards: the 9:16 promo poster (Share Profile, Share Post).
+
+   One flat colour block: the owner's accent, or the neutral pair (cream /
+   near black) when that accent cannot carry legible ink. On it, a
+   full-bleed hero, the title centred inside one solid label, a short body
+   line, one small note and the brand footer. No gradients, no glass, no
+   tiled background and no page furniture.
+
+   The type scale is fixed (96 / 56 / 34 / 26 / 22 px): nothing shrinks to
+   fit, it is ellipsized at a fixed line count (2 for the title, 3 for the
+   body). The hero is cropped by cover-fit, always between a square and 4:5.
+
+   Stories only for now: every card is 1080 x 1920 and the 4:5 feed pose is
+   deliberately not built yet.
+   ====================================================================== */
+
+export const CARD_SIZE = { w: W, h: H };                 // 1080 x 1920, 9:16
+export const CARD_MARGIN = 64;                           // side margin of the text and the footer
+export const CARD_BORDER = 12;                           // the bold rule between hero and label
+export const CARD_FOOTER_H = 72;
+export const CARD_FOOTER_SAFE = 48;                      // min gap between the footer and the canvas edge
+export const CARD_TYPE = { title: 96, sub: 56, body: 34, small: 26, note: 22, brand: 34, url: 26 };
+export const CARD_NEUTRAL = { bg: '#0e0e10', ink: '#f5f3ee' };   // near black / cream
+
+const CARD_LABEL_PAD_X = 40, CARD_LABEL_PAD_Y = 16;
+const CARD_GAP_LABEL = 32, CARD_TITLE_LH = 112;
+const CARD_GAP_BODY = 32, CARD_BODY_LH = 46;
+const CARD_GAP_NOTE = 16, CARD_NOTE_H = 30;
+const CARD_GAP_FOOTER = 56;
+
+const lumOf = ([r, g, b]) => {
+  const f = (c) => { const x = c / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+};
+const contrastOf = (a, b) => {
+  const [hi, lo] = [lumOf(a), lumOf(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+const hexOf = (rgb) => `#${rgb.map((c) => Math.round(clamp(c, 0, 255)).toString(16).padStart(2, '0')).join('')}`;
+
+/**
+ * The card's two colours: one flat background (the owner's accent) and the ink that reads on it.
+ * The accent keeps its hue but is nudged away from the ink until the pair reaches 4.6:1, so any
+ * theme colour can carry the poster. A theme with no usable accent falls back to the neutral pair.
+ * Exported for tests (no canvas needed).
+ */
+export function cardPalette(theme = {}) {
+  const raw = String(theme?.accent_color || '');
+  if (!/^#[0-9a-f]{6}$/i.test(raw)) return { ...CARD_NEUTRAL };
+  const base = rgbOf(raw);
+  const inkHex = onColor(base);                          // '#000000' or '#ffffff'
+  const ink = rgbOf(inkHex);
+  const away = inkHex === '#000000' ? [255, 255, 255] : [0, 0, 0];
+  let bg = base;
+  for (let k = 0; k <= 1.0001; k += 0.02) {
+    bg = base.map((c, i) => c + (away[i] - c) * k);
+    if (contrastOf(bg, ink) >= 4.6) break;
+  }
+  return { bg: hexOf(bg), ink: inkHex };
+}
+
+/**
+ * Where every block of a share card sits, measured before anything is drawn. Pure maths, so it can be
+ * tested without a DOM. The footer is anchored to the safe bottom, the hero takes whatever height is
+ * left between a square (1080) and 4:5 (1350).
+ */
+export function cardGeometry({ titleLines = 1, bodyLines = 1, hasNote = false } = {}) {
+  const w = CARD_SIZE.w, h = CARD_SIZE.h;
+  const top = SAFE_TOP, bottom = SAFE_BOT;                 // 190..1730: clear of the app's own story UI
+  const tl = clamp(Math.round(titleLines) || 1, 1, 2);
+  const bl = clamp(Math.round(bodyLines) || 0, 0, 3);
+  const footerTop = bottom - CARD_FOOTER_H;
+  const labelH = tl * CARD_TITLE_LH + CARD_LABEL_PAD_Y * 2;
+  const bodyH = bl * CARD_BODY_LH;
+  const below = CARD_BORDER + CARD_GAP_LABEL + labelH
+    + (bl ? CARD_GAP_BODY + bodyH : 0)
+    + (hasNote ? CARD_GAP_NOTE + CARD_NOTE_H : 0)
+    + CARD_GAP_FOOTER;
+  const heroH = Math.max(w, Math.min(Math.round((w * 5) / 4), footerTop - below));
+  const labelY = heroH + CARD_BORDER + CARD_GAP_LABEL;
+  const bodyY = labelY + labelH + CARD_GAP_BODY;
+  const noteY = (bl ? bodyY + bodyH : labelY + labelH) + CARD_GAP_NOTE;
+  return {
+    w, h, top, bottom, margin: CARD_MARGIN,
+    hero: { x: 0, y: 0, w, h: heroH },
+    border: { x: 0, y: heroH, w, h: CARD_BORDER },
+    label: { y: labelY, h: labelH, padX: CARD_LABEL_PAD_X, maxWidth: w - CARD_MARGIN * 2 },
+    title: { y: labelY + CARD_LABEL_PAD_Y, size: CARD_TYPE.title, lineHeight: CARD_TITLE_LH, lines: tl },
+    body: { y: bodyY, size: CARD_TYPE.body, lineHeight: CARD_BODY_LH, lines: bl, maxWidth: w - CARD_MARGIN * 2 },
+    note: hasNote ? { y: noteY, size: CARD_TYPE.note, height: CARD_NOTE_H } : null,
+    footer: { y: footerTop, height: CARD_FOOTER_H, margin: CARD_MARGIN },
+  };
+}
+
+/**
+ * Draws one share card and returns the canvas (1080 x 1920). Resolves image URLs through
+ * loadImg, or takes an already loaded image (`hero`) when the caller has one (PostShare does,
+ * through fetch + createImageBitmap, so storage URLs never taint the canvas).
+ *
+ * @param theme       the profile / app theme: only accent_color and the two font keys are used
+ * @param title       the display line (ellipsized to 2 lines at 96px)
+ * @param lines       body copy: up to 3 lines at 34px, centred
+ * @param note        one small line at 22px (music, date, stats ...)
+ * @param heroSrc     hero image URL                     } one of the two, or neither (initial)
+ * @param hero        already loaded image (Image | ImageBitmap)
+ * @param heroInitial initial letter for the empty hero
+ * @param url         short profile URL, right side of the footer
+ */
+export async function renderShareCard({
+  theme = null, fontFamily = null,
+  title = '', lines = [], note = '',
+  heroSrc = null, hero = null, heroInitial = '', verified = false, url = '',
+}) {
+  const t = { ...THEME_DEFAULTS, ...(theme || {}) };
+  const nameStack = canvasStack(t.name_font, fontFamily);
+  const bodyStack = canvasStack(t.font, fontFamily);
+  const pal = cardPalette(theme || {});
+
+  try {
+    await document.fonts.ready;
+    const loads = [600, 700, 800].map((weight) => document.fonts.load(`${weight} 32px ${bodyStack}`));
+    loads.push(document.fonts.load(`800 ${CARD_TYPE.title}px ${nameStack}`));
+    await Promise.all(loads);
+  } catch { /* fonts are best effort */ }
+
+  const out = document.createElement('canvas');
+  out.width = CARD_SIZE.w; out.height = CARD_SIZE.h;
+  const g = out.getContext('2d');
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+
+  const image = hero || (await loadImg(heroSrc));
+
+  const titleFont = `800 ${CARD_TYPE.title}px ${nameStack}`;
+  const bodyFont = `500 ${CARD_TYPE.body}px ${bodyStack}`;
+  const noteFont = `500 ${CARD_TYPE.note}px ${bodyStack}`;
+  const badgeR = Math.round(CARD_TYPE.title * 0.2);
+  const badgeGap = Math.round(CARD_TYPE.title * 0.12);
+
+  /* ---- text first, then the layout (the title's line count sizes the label and the hero) ---- */
+  const labelMax = CARD_SIZE.w - CARD_MARGIN * 2 - CARD_LABEL_PAD_X * 2;
+  const titleText = String(title || '').trim();
+  g.font = titleFont;
+  const titleLines = titleText ? wrap(g, titleText, labelMax - (verified ? badgeR * 2 + badgeGap : 0), 2) : [];
+
+  const bodyText = (Array.isArray(lines) ? lines : [lines]).filter((l) => String(l || '').trim()).join('\n');
+  g.font = bodyFont;
+  const bodyLines = bodyText ? wrap(g, bodyText, CARD_SIZE.w - CARD_MARGIN * 2, 3) : [];
+
+  const noteText = String(note || '').trim();
+  const geo = cardGeometry({ titleLines: titleLines.length, bodyLines: bodyLines.length, hasNote: !!noteText });
+
+  /* ---- capitals are centred on their real glyph box, never on the line box ---- */
+  const capOf = (font) => {
+    g.font = font;
+    const measured = g.measureText('H').actualBoundingBoxAscent;
+    const px = parseFloat(/(\d+(?:\.\d+)?)px/.exec(font)?.[1]) || 30;
+    return measured || px * 0.72;
+  };
+  const put = (value, x, cy, font, color, align = 'left') => {
+    g.font = font; g.fillStyle = color; g.textAlign = align; g.textBaseline = 'alphabetic';
+    g.fillText(value, x, cy + capOf(font) / 2);
+  };
+  /** A glyph centred inside its own box from actualBoundingBox* (not the advance width, not the line box). */
+  const putCentredGlyph = (value, cx, cy, font, color) => {
+    g.font = font; g.fillStyle = color; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    const m = g.measureText(value);
+    const left = m.actualBoundingBoxLeft || 0, right = m.actualBoundingBoxRight || m.width || 0;
+    const asc = m.actualBoundingBoxAscent || 0, desc = m.actualBoundingBoxDescent || 0;
+    g.fillText(value, cx - (right - left) / 2, cy + (asc - desc) / 2);
+  };
+
+  /* ---- the block ---- */
+  g.fillStyle = pal.bg; g.fillRect(0, 0, geo.w, geo.h);
+
+  /* ---- hero: full-bleed (top, left, right), cover-cropped between a square and 4:5 ---- */
+  if (image) {
+    g.save(); g.beginPath(); g.rect(geo.hero.x, geo.hero.y, geo.hero.w, geo.hero.h); g.clip();
+    drawCover(g, image, geo.hero.x, geo.hero.y, geo.hero.w, geo.hero.h); g.restore();
+  } else {
+    g.fillStyle = rgba(pal.ink, 0.12); g.fillRect(geo.hero.x, geo.hero.y, geo.hero.w, geo.hero.h);
+    const letter = String(heroInitial || titleText || '?').trim().charAt(0).toUpperCase() || '?';
+    putCentredGlyph(letter, geo.w / 2, geo.hero.h / 2, `800 ${Math.round(geo.hero.h * 0.34)}px ${nameStack}`, rgba(pal.ink, 0.55));
+  }
+
+  /* ---- one bold rule under the photo ---- */
+  g.fillStyle = pal.ink; g.fillRect(geo.border.x, geo.border.y, geo.border.w, geo.border.h);
+
+  /* ---- title: centred inside one solid label ---- */
+  g.font = titleFont;
+  let widest = 0;
+  for (const l of titleLines) widest = Math.max(widest, g.measureText(l).width);
+  const badgeW = verified ? badgeR * 2 + badgeGap : 0;
+  const labelW = Math.min(geo.label.maxWidth, Math.max(320, Math.round(widest + badgeW + geo.label.padX * 2)));
+  const labelX = Math.round((geo.w - labelW) / 2);
+  if (titleLines.length) {
+    g.fillStyle = pal.ink; g.fillRect(labelX, geo.label.y, labelW, geo.label.h);
+    titleLines.forEach((l, i) => {
+      const cy = geo.title.y + i * geo.title.lineHeight + geo.title.lineHeight / 2;
+      g.font = titleFont;
+      const last = i === titleLines.length - 1;
+      const total = g.measureText(l).width + (last ? badgeW : 0);
+      const left = Math.round((geo.w - total) / 2);
+      put(l, left, cy, titleFont, pal.bg);
+      if (last && verified) checkBadge(g, left + g.measureText(l).width + badgeGap + badgeR, cy, badgeR);
+    });
+  }
+
+  /* ---- body: a short line of copy, centred ---- */
+  bodyLines.slice(0, geo.body.lines).forEach((l, i) => {
+    const cy = geo.body.y + i * geo.body.lineHeight + geo.body.lineHeight / 2;
+    put(l, geo.w / 2, cy, bodyFont, rgba(pal.ink, 0.82), 'center');
+  });
+
+  /* ---- note: one small line ---- */
+  if (geo.note && noteText) {
+    g.font = noteFont;
+    put(ellipsize(g, noteText, geo.w - CARD_MARGIN * 2), geo.w / 2, geo.note.y + geo.note.height / 2, noteFont, rgba(pal.ink, 0.66), 'center');
+  }
+
+  /* ---- footer: mark + wordmark left, profile URL right, one baseline, >= 48px off the edge ---- */
+  {
+    const { y, height, margin } = geo.footer;
+    const brandFont = `800 ${CARD_TYPE.brand}px ${bodyStack}`;
+    const urlFont = `500 ${CARD_TYPE.url}px ${bodyStack}`;
+    const baseline = y + height / 2 + capOf(brandFont) / 2;
+
+    g.font = brandFont;
+    const marks = g.measureText('fiiyou');
+    const glyphCentre = ((marks.actualBoundingBoxAscent || capOf(brandFont)) - (marks.actualBoundingBoxDescent || 0)) / 2;
+    const r = 20, cx = margin + r;
+    g.beginPath(); g.arc(cx, baseline - glyphCentre, r, 0, Math.PI * 2); g.fillStyle = pal.ink; g.fill();
+    g.beginPath(); g.arc(cx, baseline - glyphCentre, r * 0.45, 0, Math.PI * 2); g.fillStyle = pal.bg; g.fill();
+
+    g.font = brandFont; g.fillStyle = pal.ink; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    const wordX = cx + r + 16;
+    g.fillText('fiiyou', wordX, baseline);
+    const wordW = g.measureText('fiiyou').width;
+
+    if (url) {
+      g.font = urlFont; g.textAlign = 'right'; g.fillStyle = rgba(pal.ink, 0.62);
+      g.fillText(ellipsize(g, url, geo.w - margin - (wordX + wordW + 24)), geo.w - margin, baseline);
+    }
+  }
+
+  return out;
+}

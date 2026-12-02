@@ -5,7 +5,7 @@
   position: fixed; inset: 0; z-index: 120;
   display: grid; place-items: center; padding: var(--s-4, 16px);
   background: var(--scrim);
-  animation: giffade var(--dur-2, 200ms) var(--ease-out, ease) backwards;
+  animation: giffade var(--dur-2) var(--ease-out) backwards;
 }
 .gifpanel {
   position: relative;
@@ -14,10 +14,9 @@
   background: var(--g1); color: var(--ink);
   border: 1px solid var(--g3); border-radius: var(--rad-xl, 16px);
   overflow: hidden; box-shadow: var(--lift-lg);
-  animation: gifpop var(--dur-2, 200ms) var(--ease-out, ease) backwards;
+  animation: enter var(--dur-2) var(--ease-out) backwards;
 }
 @keyframes giffade { from { opacity: 0; } }
-@keyframes gifpop { from { opacity: 0; transform: translateY(8px) scale(.98); } }
 @keyframes gifup { from { transform: translateY(100%); } }
 
 .gifhead { flex: none; display: flex; align-items: center; justify-content: space-between; padding: var(--s-4, 16px) var(--s-4, 16px) var(--s-2, 8px); }
@@ -70,13 +69,8 @@
 .gifskel {
   display: block; position: relative; overflow: hidden;
   aspect-ratio: 1 / 1; border-radius: var(--rad-m, 10px); background: var(--g2);
+  animation: skpulse 1.4s var(--ease-out) infinite;
 }
-.gifskel::after {
-  content: ''; position: absolute; inset: 0;
-  background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--ink) 9%, transparent) 50%, transparent 70%);
-  transform: translateX(-100%); animation: gifshimmer 1.4s infinite;
-}
-@keyframes gifshimmer { to { transform: translateX(100%); } }
 
 .gifstate { display: grid; justify-items: center; gap: var(--s-2, 8px); padding: var(--s-8, 32px) var(--s-4, 16px); text-align: center; color: var(--muted); }
 .gifstatet { margin: 0; color: var(--ink); font-size: var(--fs-lg, 1rem); font-weight: 700; }
@@ -100,7 +94,7 @@
 /* ---------- phone: bottom sheet ---------- */
 @media (max-width: 700px) {
   .gifmodal { padding: 0; place-items: end center; }
-  .gifpanel { width: 100%; height: auto; max-height: 88dvh; border-radius: 20px 20px 0 0; border-bottom: 0; animation: gifup var(--dur-2, 200ms) var(--ease-out, ease) backwards; }
+  .gifpanel { width: 100%; height: auto; max-height: 88dvh; border-radius: 20px 20px 0 0; border-bottom: 0; animation: gifup var(--dur-3) var(--ease-out) backwards; }
   .gifpanel::before { content: ''; position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: 38px; height: 4px; border-radius: 2px; background: var(--g4); }
   .gifhead { padding-top: var(--s-6, 24px); }
   .gifscroll { max-height: 66dvh; }
@@ -109,7 +103,7 @@
 /* ---------- reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
   .gifmodal, .gifpanel { animation: none; }
-  .gifskel::after { animation: none; }
+  .gifskel { animation: none; opacity: 1; }
 }
 
 /* ---------- the trigger button (chat + comment composer) ---------- */
@@ -125,7 +119,7 @@
    It starts one line high and grows to four lines. */
 .cthread .inline textarea.chatbox {
   flex: 1 1 14rem; min-width: 0; width: auto; height: 46px; min-height: 46px; max-height: 124px;
-  padding: .7rem 1rem; border: 2px solid transparent; border-radius: var(--rad-l, 12px);
+  padding: .7rem 1rem; border: var(--bd) solid transparent; border-radius: var(--rad-l, 12px);
   background: var(--g2); color: var(--text, #fff);
   font: inherit; font-size: 1rem; line-height: 1.35; resize: none; overflow-y: hidden; scrollbar-width: none; -ms-overflow-style: none;
 }
@@ -150,7 +144,7 @@
 .cmgif .cmtext { margin-top: 2px; }
 .cmgifpick {
   display: flex; align-items: center; gap: 10px; margin: 8px 0 2px;
-  padding: 6px; border: 2px solid var(--g3, #333); border-radius: 12px; background: var(--g2, #191919);
+  padding: 6px; border: var(--bd) solid var(--g3, #333); border-radius: 12px; background: var(--g2, #191919);
 }
 .cmgifpick img { display: block; width: 74px; height: 74px; object-fit: contain; border-radius: 8px; background: #000; }
 .cmgifpick span { flex: 1; min-width: 0; color: var(--muted, #999); font-size: .8125rem; }

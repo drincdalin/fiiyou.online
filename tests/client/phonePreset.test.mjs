@@ -1,6 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import {
   PHONE_PRESETS, PRESET_IDS, DEFAULT_PRESET, presetKey, normalisePreset, loadPreset, savePreset, orderFlow,
+  loadChoice, layoutFromTheme, phoneThemeForSave,
   STORAGE_BLOCKED, STORAGE_SAVE_FAILED,
 } from '../../src/lib/phonePreset.js';
 
@@ -10,6 +11,8 @@ const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.
 test('three presets, named in plain words, Focused is the default', () => {
   assert.deepEqual(PRESET_IDS, ['focused', 'stacked', 'media']);
   assert.deepEqual(PHONE_PRESETS.map((p) => p.label), ['Focused', 'Stacked', 'Media']);
+  assert.deepEqual(PHONE_PRESETS.map((p) => p.hint),
+    ['Cards close together', 'Cards full width, more room', 'Gallery and top friends first']);
   assert.equal(DEFAULT_PRESET, 'focused');
   for (const p of PHONE_PRESETS) assert.ok(p.hint && p.hint.length > 5, `${p.id} has a plain-words hint`);
 });
@@ -61,6 +64,37 @@ test('a save keeps the choice it was asked for even when the write fails', () =>
   const broken = { setItem() { throw new Error('quota'); } };
   assert.equal(savePreset(U, 'media', { storage: broken }).preset, 'media');   // applied, just not remembered
   assert.equal(savePreset(U, 'nonsense', { storage: mem() }).preset, 'focused');   // an unknown value is stored as Focused
+});
+
+test('the owner\'s saved layout is phone_theme.layout, Focused when it is missing or unknown', () => {
+  assert.equal(layoutFromTheme(undefined), 'focused');        // empty state: no saved layout yet
+  assert.equal(layoutFromTheme(null), 'focused');
+  assert.equal(layoutFromTheme({}), 'focused');
+  assert.equal(layoutFromTheme({ layout: 'grid' }), 'focused');   // an unknown value falls back
+  assert.equal(layoutFromTheme({ layout: 5 }), 'focused');
+  for (const id of PRESET_IDS) assert.equal(layoutFromTheme({ layout: id }), id);
+  assert.equal(layoutFromTheme({ bg_image: 'x', font_size: '18' }), 'focused');   // other keys do not disturb it
+});
+
+test('the save path sends layout with the phone theme, after the same cleaning as before', () => {
+  const bg = '99999999-9999-4999-8999-999999999999/bg.webp';
+  assert.deepEqual(phoneThemeForSave({ bg_image: bg, font_size: '18', layout: 'stacked' }),
+    { bg_image: bg, font_size: '18', layout: 'stacked' });
+  assert.deepEqual(phoneThemeForSave({ layout: 'media' }), { layout: 'media' });
+  assert.deepEqual(phoneThemeForSave({}), {});                    // nothing saved: no layout key either
+  assert.deepEqual(phoneThemeForSave({ layout: 'grid' }), {});    // an unknown layout is not sent
+  assert.deepEqual(phoneThemeForSave({ layout: 'stacked', accent_color: '#ff0000', font_size: '99' }),
+    { layout: 'stacked' });                                       // everything unvalidated is dropped, as before
+});
+
+test('a device choice is null until the visitor makes one, so the owner\'s layout shows by default', () => {
+  const s = mem();
+  assert.deepEqual(loadChoice(U, { storage: s }), { preset: null, error: null });
+  savePreset(U, 'media', { storage: s });
+  assert.deepEqual(loadChoice(U, { storage: s }), { preset: 'media', error: null });   // an explicit override
+  s.setItem(presetKey(U), 'compact');
+  assert.deepEqual(loadChoice(U, { storage: s }), { preset: 'focused', error: null }); // corrupt text falls back
+  assert.deepEqual(loadChoice(U, { storage: null }), { preset: null, error: STORAGE_BLOCKED });
 });
 
 const flow = [

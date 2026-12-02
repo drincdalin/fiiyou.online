@@ -117,7 +117,7 @@ export function useSheetDrag(ref, onClose, { enabled = true } = {}) {
     const end = () => {
       if (!drag) return; drag = false;
       const flick = dy / Math.max(1, Date.now() - t0) > 0.6; const far = dy > el.offsetHeight * 0.25;
-      el.style.transition = 'transform .2s ease';
+      el.style.transition = 'transform 180ms cubic-bezier(.2, .7, .2, 1)';
       if (far || flick) { el.style.transform = 'translateY(110%)'; setTimeout(() => cb.current(), 170); }
       else { el.style.transform = ''; setTimeout(() => { el.style.transition = ''; }, 220); }
     };

@@ -15,7 +15,7 @@
 .diyhint { margin: 0; line-height: 1.4; }
 
 .diypresets { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
-.diypreset { position: relative; display: grid; gap: 3px; align-content: start; text-align: left; padding: 12px 38px 12px 14px; min-height: 64px; border: 2px solid var(--g3); border-radius: var(--rad-m); background: var(--g1); color: var(--ink); cursor: pointer;
+.diypreset { position: relative; display: grid; gap: 3px; align-content: start; text-align: left; padding: 12px 38px 12px 14px; min-height: 64px; border: var(--bd) solid var(--g3); border-radius: var(--rad-m); background: var(--g1); color: var(--ink); cursor: pointer;
   transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out); }
 .diypreset small { color: var(--muted); line-height: 1.35; }
 .diypreset:hover { border-color: var(--g4); background: var(--g2); }
@@ -54,7 +54,7 @@
 .diyseg .seg { flex: none; }
 
 /* on / off switch */
-.diyswitch { flex: none; position: relative; width: 48px; height: 28px; padding: 0; border-radius: 999px; border: 2px solid var(--g4); background: var(--g2); cursor: pointer; transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out); }
+.diyswitch { flex: none; position: relative; width: 48px; height: 28px; padding: 0; border-radius: 999px; border: var(--bd) solid var(--g4); background: var(--g2); cursor: pointer; transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out); }
 .diyswitch i { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--muted); transition: transform var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out); }
 .diyswitch.on { background: var(--accent); border-color: var(--accent); }
 .diyswitch.on i { transform: translateX(20px); background: var(--on-accent); }
@@ -65,7 +65,7 @@
 
 /* Save bar: pinned to the bottom of the screen while you edit (above the dock on a phone) */
 .diyactions { position: sticky; bottom: 12px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px 10px 16px;
-  border: 2px solid var(--g3); border-radius: var(--rad-xl); background: color-mix(in srgb, var(--g1) 94%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: var(--lift-lg); }
+  border: var(--bd) solid var(--g3); border-radius: var(--rad-xl); background: color-mix(in srgb, var(--g1) 94%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: var(--lift-lg); }
 .diyactstate { display: inline-flex; align-items: center; gap: 6px; color: var(--ink2); font-weight: 650; }
 .diyactbtns { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
 .diyreset { justify-self: start; }
@@ -82,7 +82,7 @@
 
 /* ---------- the first-time pop-up ---------- */
 .diymodal { z-index: 850; background: var(--scrim); }   /* above the app, below the in-app confirm dialogs (900) */
-.diyprompt { position: relative; justify-items: stretch; text-align: left; width: min(420px, 100%); gap: 12px; animation: d-pop .18s ease backwards; }
+.diyprompt { position: relative; justify-items: stretch; text-align: left; width: min(420px, 100%); gap: 12px; animation: enter var(--dur-2) var(--ease-out) backwards; }
 .diypico { width: 48px; height: 48px; border-radius: 14px; color: var(--accent-fg, var(--accent)); background: color-mix(in srgb, var(--accent) 12%, var(--g1)); border-color: color-mix(in srgb, var(--accent) 40%, var(--g3)); }
 .diyprompt h3 { margin: 0; font-size: var(--fs-xl); letter-spacing: -.02em; }
 .diyptext { margin: 0; line-height: 1.5; color: var(--ink2); }

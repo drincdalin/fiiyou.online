@@ -7,7 +7,7 @@
 }
 .acpanel {
   width: min(420px, 94vw); padding: 18px;
-  border: 2px solid var(--g3, #333); border-radius: var(--rad-l, 16px);
+  border: var(--bd) solid var(--g3, #333); border-radius: var(--rad-l, 16px);
   background: var(--g1, #101010); color: var(--text, #f2f2f2);
   box-shadow: 0 26px 80px rgba(0, 0, 0, .6);
 }
@@ -18,13 +18,13 @@
 .accrop {
   position: relative; width: min(300px, 72vw); aspect-ratio: 1; margin: 0 auto;
   overflow: hidden; border-radius: 14px; background: #000;
-  border: 2px solid var(--g3, #333);
+  border: var(--bd) solid var(--g3, #333);
 }
 .accanvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .accanvas:active { cursor: grabbing; }
 .acguide {
   position: absolute; inset: 6%; pointer-events: none;
-  border: 2px solid rgba(255, 255, 255, .55); border-radius: 50%;
+  border: var(--bd) solid rgba(255, 255, 255, .55); border-radius: 50%;
   box-shadow: 0 0 0 999px rgba(0, 0, 0, .12);
 }
 .aczoom { display: flex; align-items: center; gap: 10px; margin: 16px 2px 0; color: var(--muted, #999); font-size: .8125rem; }

@@ -1,6 +1,6 @@
 import { supabase, unwrap } from '../lib/client.js';
 import { uploadImage, deleteImage } from './media.js';
-import { cleanPhoneTheme } from '../lib/phoneLayout.js';
+import { phoneThemeForSave } from '../lib/phonePreset.js';
 
 /** Every profile column the app reads. feed_prefs (0062) is private and is not in this list on purpose: `select *` is refused by the database now. */
 export const PROFILE_COLS = 'id, username, display_name, headline, bio, locality_id, avatar_path, show_on_map, wall_policy, theme, created_at, updated_at, music, custom_css, onboarded_at, phone_theme, is_official, github_repo';
@@ -72,9 +72,9 @@ export async function updateMyProfile(patch) {
 /** theme keys: bg_color, text_color, link_color, accent_color, border_color, bg_image, bg_repeat, font, cursor */
 export const updateTheme = (theme) => updateMyProfile({ theme });
 
-/** Phone theme override: only bg_image and font_size may differ (the accent stays shared).
- *  {} = fall back to the desktop theme. Validated server-side by is_valid_phone_theme. */
-export const updateMyPhoneTheme = (phoneTheme) => updateMyProfile({ phone_theme: cleanPhoneTheme(phoneTheme) });
+/** Phone theme override: only bg_image, font_size and the chosen layout may differ (the accent stays
+ *  shared). {} = fall back to the desktop theme. Validated server-side by is_valid_phone_theme (0066). */
+export const updateMyPhoneTheme = (phoneTheme) => updateMyProfile({ phone_theme: phoneThemeForSave(phoneTheme) });
 
 export async function setAvatar(file) {
   const me = await getMyProfile();

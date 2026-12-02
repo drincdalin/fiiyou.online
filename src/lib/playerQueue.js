@@ -1,4 +1,4 @@
-import { parseYouTubeId, ytThumb } from './youtube.js';
+import { parseYouTubeId } from './youtube.js';
 
 /* The queue as plain data + pure functions (no React, no DOM), so the rules for shuffle / repeat / "play next" are unit-tested.
    state = { queue: Track[], cursor, shuffle, repeat: 'off'|'all'|'one', played: qid[], trail: qid[], up: qid[] }
@@ -8,7 +8,7 @@ import { parseYouTubeId, ytThumb } from './youtube.js';
 
 let seq = 0;
 const STR = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
-const URLISH = /^(https:|blob:)/i;
+const URLISH = /^(https?:|blob:)/i;   // http too: a local or self-hosted instance signs its storage links as http://127.0.0.1:54321/... and the upload must still show
 
 /** A playable track from { src, title, artist, cover }, or null when src is not a valid YouTube link (audio files and direct audio urls are not supported).
  *  Accepts an existing track too (re-wrapped with a fresh qid, so the same song can sit in the queue twice).
@@ -24,10 +24,19 @@ export function makeTrack(x, origin = 'app') {
     kind: 'yt',
     src, videoId,
     title: STR(x.title, 160), artist: STR(x.artist, 160),
-    // A YouTube track always has a picture from the first render, so the art box never appears or moves when play is pressed.
-    cover: URLISH.test(x.cover || '') ? x.cover : ytThumb(videoId, 'hqdefault'),
+    // The picture the person uploaded, and nothing else: empty when there is none. The YouTube thumbnail is a fallback chosen at
+    // display time (chooseCover), so an upload can never be mistaken for a link thumbnail, nor frozen as one in the queue.
+    cover: URLISH.test(x.cover || '') ? x.cover : '',
     origin,
   };
+}
+
+/** The picture to show for a track. The cover the person uploaded always wins; `remoteCover` (the best YouTube thumbnail that really
+ *  exists, from probeYtCover) is used only when there is no upload, so a slow or failed probe can never replace an upload. null = nothing known yet. */
+export function chooseCover(track, remoteCover = null) {
+  const own = (track && track.cover) || '';
+  if (own) return { url: own, lb: false };
+  return remoteCover && remoteCover.url ? { url: remoteCover.url, lb: !!remoteCover.lb } : null;
 }
 
 export const emptyQueue = (o = {}) => ({ queue: [], cursor: -1, shuffle: !!o.shuffle, repeat: ['all', 'one'].includes(o.repeat) ? o.repeat : 'off', played: [], trail: [], up: [] });
@@ -77,6 +86,13 @@ export function reduce(s, a) {
         ? { ...t, title: t.title || STR(a.title, 160), artist: t.artist || STR(a.artist, 160) }
         : t);
       return { ...s, queue: s.queue.map(fix) };
+    }
+    case 'cover': {   // the card's picture changed (a saved upload, or the upload removed): every queue entry for that same song
+      // takes it at once, wherever it sits — the order, the cursor and what is playing are untouched, so nothing jumps or restarts.
+      if (!a.videoId) return s;
+      const cover = URLISH.test(a.cover || '') ? a.cover : '';
+      const queue = s.queue.map((t) => (t.videoId === a.videoId && t.cover !== cover ? { ...t, cover } : t));
+      return queue.some((t, i) => t !== s.queue[i]) ? { ...s, queue } : s;   // unchanged = the same state, so no re-render
     }
     default: return s;
   }
