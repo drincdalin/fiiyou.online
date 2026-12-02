@@ -22,7 +22,7 @@ import { stickerModel, stickerStyle, withModel, reanchor, nearestAnchor, settleS
 import { dragIntent, movePct, resizeW, keyMove, keyResize, clientToPct, clampPct } from '../lib/stickerDrag.js';
 import { phoneStickerLayout, isFreeStickerLayout, cleanPhoneLayout } from '../lib/phoneLayout.js';
 import { usePhoneView, usePhoneDraft, isPreviewDoc, isPhoneEdit } from './phoneView.js';
-import { PHONE_PRESETS, loadChoice, savePreset, orderFlow, layoutFromTheme } from '../lib/phonePreset.js';
+import { orderFlow, layoutFromTheme } from '../lib/phonePreset.js';
 // Loaded on demand: the editor and the share-image generators are big and most visits never open them.
 const Customizer = lazy(() => import('./Customizer.jsx'));
 const ContentView = lazy(() => import('./ContentView.jsx'));   // "Your posts", at /settings/content
@@ -292,32 +292,6 @@ const makeDraft = (d) => { const profile = d.profile; return { theme: { ...profi
 let pendingRemix = null;
 const remixDraft = (d, r) => { const base = makeDraft(d); return { ...base, theme: { ...r.theme }, css: r.css, remixPhoneTheme: r.phone, remixBase: JSON.stringify(base) }; };
 
-/** Phone layout picker (phone view only). A real radiogroup: the choice moves with the arrow keys, the
- *  focus follows it, Home/End jump to the ends, and every target is 44px. `focus({ preventScroll })`
- *  keeps the page where it is — switching a preset must never scroll the profile. */
-function PhonePresetPicker({ value, onChange, notice }) {
-  const refs = useRef([]);
-  const n = PHONE_PRESETS.length;
-  const pick = (i) => { const at = ((i % n) + n) % n; onChange(PHONE_PRESETS[at].id); refs.current[at]?.focus({ preventScroll: true }); };
-  const onKeyDown = (e, i) => {
-    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-    if (step) { e.preventDefault(); pick(i + step); return; }
-    if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); pick(e.key === 'Home' ? 0 : n - 1); }
-  };
-  return (
-    <div className="ph-presets">
-      <div className="ph-preset-group" role="radiogroup" aria-label="Phone layout">
-        {PHONE_PRESETS.map((p, i) => (
-          <button key={p.id} type="button" role="radio" aria-checked={value === p.id} tabIndex={value === p.id ? 0 : -1}
-            ref={(el) => { refs.current[i] = el; }} className={value === p.id ? 'on' : ''}
-            aria-label={`${p.label}: ${p.hint}`} onClick={() => onChange(p.id)} onKeyDown={(e) => onKeyDown(e, i)}>{p.label}</button>
-        ))}
-      </div>
-      {notice && <p className="err" role="status">{notice}</p>}
-    </div>
-  );
-}
-
 function ProfileView({ username, go, notify, refreshMe, meName, meId, autoEdit, staffRole }) {
   const [d, setD] = useState(null); const [draft, setDraft] = useState(null); const [sel, setSel] = useState(null); const [colW, setColW] = useState(920); const [avW, setAvW] = useState(190); const cardsRef = useRef(); const avRef = useRef();
   const [collapsed, setCollapsed] = useState(false); const [lb, setLb] = useState(null); const [rep, setRep] = useState(false); const frame = useRef(); const pageRef = useRef(); const [sharing, setSharing] = useState(false); const [shareData, setShareData] = useState(null); const [likers, setLikers] = useState(null);
@@ -331,8 +305,6 @@ function ProfileView({ username, go, notify, refreshMe, meName, meId, autoEdit, 
   const previewDoc = isPreviewDoc();   // this page IS a preview (inside another page's iframe, or ?view=phone): it never edits itself
   const phoneEdit = isPhoneEdit();     // the customizer's phone preview: stickers can be dragged to set their phone position
   const [phoneDrag, setPhoneDrag] = useState({});   // live phone position of a sticker being dragged in the preview ({ [cardId]: phone_layout })
-  const [phonePreset, setPhonePreset] = useState(() => loadChoice(meId));   // { preset: id | null, error }: this DEVICE's override, null = none, so the owner's layout shows
-  const choosePreset = (next) => { const r = savePreset(meId, next); setPhonePreset({ preset: r.preset, error: r.error }); };   // applied at once, saved or not
   const viewed = useRef(null);
   useEffect(() => {   // one visit = one view: recorded once per profile page open (not on reloads after friend / wall actions), then the shown count is refreshed
     if (!d || d.relationship.status === 'self' || viewed.current === d.profile.id) return; const id = d.profile.id; viewed.current = id;
@@ -451,9 +423,8 @@ function ProfileView({ username, go, notify, refreshMe, meName, meId, autoEdit, 
   if (missing) return <div className="plain view"><p className="empty">This profile does not exist, or it is not available to you.</p></div>;
   if (!d) return loadErr ? <ErrorState error={loadErr} onRetry={() => { setLoadErr(null); return load(); }} title="Could not load this profile" /> : <Boot />;
   const { profile, relationship: rel } = d; const own = rel.status === 'self';
-  // The owner's saved layout is the default; a visitor's explicit per-device choice overrides it. On
-  // the owner's own page the saved layout always wins, so the owner sees exactly what visitors see.
-  const preset = phonePreset.preset && !own ? phonePreset.preset : ownerLayout;
+  // The layout is the one the owner saved (phone_theme.layout): visitors no longer pick their own, so everyone sees the same page.
+  const preset = ownerLayout;
   const remix = async () => { if (own || previewDoc) return;
     if (!(await ask({ title: 'Remix this profile?', message: `Your editor will open with ${name}'s theme and layout applied. Nothing changes until you press Save changes. Your bio, links, handle and avatar stay yours.`, confirmLabel: 'Remix' }))) return;
     pendingRemix = { theme: profile.theme, css: profile.custom_css || [], phone: profile.phone_theme || {} };
@@ -583,7 +554,7 @@ function ProfileView({ username, go, notify, refreshMe, meName, meId, autoEdit, 
       <div className="dim" />
       <main className="frame" ref={frame} data-cid="frame" data-layout={theme.layout || 'side-left'}>
         <aside className="side">
-          {phoneView ? <div className="sidehead">{headParts}{!own && <PhonePresetPicker value={preset} onChange={choosePreset} notice={phonePreset.error} />}</div> : headParts}
+          {phoneView ? <div className="sidehead">{headParts}</div> : headParts}
           {own ? (!draft ? <div className="acw own" data-cid="actions"><button className="primary wide" onClick={startEdit}><PencilSimple size={18} weight="bold" aria-hidden="true" />Customize profile</button><button className="ghost wide" aria-busy={sharing || undefined} onClick={() => !sharing && openShare()}><ShareNetwork size={18} weight="bold" aria-hidden="true" />Share profile</button><button className="ghost wide" onClick={() => go('content')}><ListChecks size={18} weight="bold" aria-hidden="true" />Your posts</button>{stickersOn('actions')}</div>
             : <div className="acw" data-cid="actions"><div className="actions preview" aria-hidden="true"><div className="arow"><button className="primary" tabIndex={-1} disabled>Message</button><button className="ghost" tabIndex={-1} disabled>Friends</button></div>
               <div className="safe"><span>Report</span><span>·</span><span>Block</span></div></div>{stickersOn('actions')}</div>) : <div className="acw" data-cid="actions"><div className="actions">

@@ -20,7 +20,7 @@
    x / y are its centre and w its width, all in % of the page (src/lib/phoneLayout.js). */
 
 /* ONE named value for the layer's place in the stack: a sticker always draws OVER every block of the
-   phone page — the pinned header (avatar, name plate, headline, music card) is z 30, the cards are
+   phone page — the header (avatar, name plate, headline, music card) is z 30, the cards are
    `position: relative` with z-index auto — and under the app's own fixed chrome, which lives outside
    `.page` (`.page` is `isolation: isolate`, so nothing in here can climb over the nav at 40, the
    customizer at 45 or the sheets at 1000+). Stickers are ordered among THEMSELVES by each one's
@@ -45,16 +45,16 @@
 .sticker.edit:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
 /* ======================================================================
-   PHONE HEADER (pinned) AND THE THREE LAYOUT PRESETS
+   PHONE HEADER AND THE THREE LAYOUT PRESETS
    Every rule below is gated on `.page.phoneview` (added by ProfileView from
    usePhoneView()); `data-preset` on the same element picks the spacing.
+   The preset is the one the profile's owner saved (there is no visitor picker).
    Presets only change presentation and draw order — src/lib/phonePreset.js
-   holds the pure part and the choice itself.
+   holds the pure part.
    ====================================================================== */
 
 /* The phone page is one plain column: the header, the buttons and the cards are blocks stacked in
-   order. Not a grid on purpose — a sticky element's containing block is its parent, and here that
-   must be the whole frame (see `.sidehead`), which a grid item's own grid area would not give. */
+   order, and all of them scroll together. */
 .page.phoneview .frame { display: block; }
 .page.phoneview .divider { display: none; }
 
@@ -65,18 +65,15 @@
 /* The frame's grid gap used to separate the buttons from the cards; as blocks they need it as a margin. */
 .page.phoneview .acw { margin-bottom: calc(var(--step) * 1.5); }
 
-/* THE PINNED HEADER: avatar, name plate, headline, player and the layout picker.
-   `position: sticky` keeps the box in normal flow, so nothing can hide behind it — the element's own
-   height IS the spacer between the top of the page and the first card (a `fixed` header would need a
-   separate one). It pins to the viewport scrollport: the frame it sits in is the containing block and
-   is as tall as the whole profile, and no ancestor scrolls (`.page` uses `overflow-x: clip`, which
-   clips but is not a scroll container). The frame's backdrop-filter only captures `fixed`
-   descendants, never `sticky`.
-   Safe-area: the notch is padding on the pinned band, so the name is never under it. */
+/* THE HEADER: avatar, name plate, headline and player, in one band at the top of the page.
+   It is a normal block in the flow and scrolls away with the page like everything else (it used to
+   be `position: sticky`, which pinned it over the cards and covered the buttons and the first posts
+   on a small screen). `position: relative` only keeps it a stacking context above the cards
+   (position: relative, z-index auto) and below the phone stickers (35) and the fixed nav (40).
+   Safe-area: the notch is padding on the band, so the name is never under it. */
 .page.phoneview .sidehead {
-  position: sticky;
-  top: 0;
-  z-index: 30;                        /* above the cards (position: relative, z-index auto), below the fixed nav (40) */
+  position: relative;
+  z-index: 30;                        /* above the cards (position: relative, z-index auto), below the sticker layer (35) and the fixed nav (40) */
   display: grid;
   grid-template-columns: minmax(64px, 96px) minmax(0, 1fr);
   align-items: start;
@@ -97,16 +94,6 @@
 .page.phoneview .sidehead > .headline { grid-column: 2; }
 .page.phoneview .sidehead > .player { grid-column: 1 / -1; }
 @media (max-width: 380px) { .page.phoneview .sidehead { grid-template-columns: 84px minmax(0, 1fr); } }
-
-/* Layout picker: a real radiogroup (three 44px targets, arrow keys move choice and focus together). */
-.page.phoneview .ph-presets { grid-column: 1 / -1; display: grid; gap: var(--step); }
-.page.phoneview .ph-preset-group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--step); }
-.page.phoneview .ph-preset-group button {
-  min-height: 44px; padding: 0 var(--step); font: inherit; font-size: .8em; font-weight: 800; cursor: pointer;
-  color: var(--text); background: var(--card-bg); border: var(--bw) var(--bs) var(--border); border-radius: var(--r3);
-}
-.page.phoneview .ph-preset-group button.on { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
-.page.phoneview .ph-preset-group button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
 /* ---------- presets: presentation only, never saved data ---------- */
 .page.phoneview .cards { gap: calc(var(--step) * 1.5); }

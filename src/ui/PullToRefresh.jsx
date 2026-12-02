@@ -62,15 +62,23 @@ export default function PullToRefresh({ enabled = true, onRefresh }) {
       } else reset();
     };
     const cancel = () => { if (pulling) { pulling = false; reset(); } tracking = false; };
+    // Never leave the indicator drawn: when the page is hidden, restored from the back/forward cache or
+    // the tab comes back (a reload, an app switch), a half-finished pull or a stale "refreshing" state is cleared.
+    const settle = () => { if (pulling) return; clearTimeout(timer); busy = false; tracking = false; reset(); };
+    const onVisible = () => { if (!document.hidden) settle(); };
 
     document.addEventListener('touchstart', start, { passive: true });
     document.addEventListener('touchmove', move, { passive: false });
     document.addEventListener('touchend', end, { passive: true });
     document.addEventListener('touchcancel', cancel, { passive: true });
+    window.addEventListener('pageshow', settle); window.addEventListener('pagehide', settle);
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       document.removeEventListener('touchstart', start); document.removeEventListener('touchmove', move);
       document.removeEventListener('touchend', end); document.removeEventListener('touchcancel', cancel);
-      clearTimeout(timer); root.classList.remove('ptr-on');
+      window.removeEventListener('pageshow', settle); window.removeEventListener('pagehide', settle);
+      document.removeEventListener('visibilitychange', onVisible);
+      clearTimeout(timer); node.classList.remove('drag'); paint(0, 'idle'); root.classList.remove('ptr-on');
     };
   }, [enabled]);
   return (<>
