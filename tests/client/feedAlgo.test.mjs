@@ -40,7 +40,7 @@ test('fresh: newer ranks first, and a missing date is just not fresh (not an err
 });
 test('close connections beat newer strangers when friends matter most; own posts count a little', () => {
   const a = only({ close: 4, fresh: 1 });
-  const r = rankPosts([post('stranger', { created_at: hoursAgo(1) }), post('friend', { created_at: hoursAgo(20), author_is_friend: true }), post('mine', { author_id: 'me', created_at: hoursAgo(2.5) })], a, ctx);
+  const r = rankPosts([post('stranger', { created_at: hoursAgo(1) }), post('friend', { created_at: hoursAgo(20), author_is_friend: true }), post('mine', { author_id: 'me', created_at: hoursAgo(0.25) })], a, ctx);
   assert.deepEqual(ids(r), ['friend', 'mine', 'stranger']);
 });
 test('near only counts when both localities are known and equal', () => {
@@ -107,7 +107,7 @@ const ownDensity = (out, every = SELF_CAP_EVERY) => { let most = 0; for (let i =
 
 /** Four of their own posts (those score highest) mixed with twelve from other people. */
 const capRows = () => [
-  ...Array.from({ length: 4 }, (_, i) => post(`me${i}`, { author_id: 'me', created_at: hoursAgo(i + 1) })),
+  ...Array.from({ length: 4 }, (_, i) => post(`me${i}`, { author_id: 'me', created_at: hoursAgo(0.05 + i * 0.05) })),
   ...Array.from({ length: 12 }, (_, i) => post(`o${i}`, { author_id: `o-${i}`, created_at: hoursAgo(i + 2) })),
 ];
 

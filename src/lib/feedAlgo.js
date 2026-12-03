@@ -109,8 +109,8 @@ const OTHERS_FRESH_SHARE = 0.5;
 export const STALE_DAYS = 7;
 /** What is left of that pull in the first week past the line; it halves again every further week, so an old post's likes stop carrying it. */
 const STALE_KEEP = 0.25;
-/** Your own posts get this many hours near the top (so you see what you just posted), then they wait below everything from other people (a feed that is mostly yourself is a dead feed). */
-export const OWN_FRESH_H = 3;
+/** Your own posts get this many hours near the top (half an hour) (so you see what you just posted), then they wait below everything from other people (a feed that is mostly yourself is a dead feed). */
+export const OWN_FRESH_H = 0.5;
 /** A post by someone who is not a friend is "old" after this many days, a friend's after OLD_DAYS_FRIEND. Old posts are never dropped, they come after everything newer. */
 export const OLD_DAYS_OTHERS = 10;
 export const OLD_DAYS_FRIEND = 21;
@@ -315,7 +315,7 @@ export function describeAlgo(algo) {
   if (a.mute.length) out.push(a.muteMode === 'hide' ? `Hides posts that mention: ${a.mute.join(', ')}.` : `Moves posts that mention ${a.mute.join(', ')} to the bottom.`);
   if (a.varied) out.push('Mixes in different people, so nobody takes over your feed.');
   out.push(a.hideSeen ? 'Leaves out posts you have already seen.' : 'Puts posts you have already seen below the new ones.');
-  out.push('Your own posts stay near the top for a few hours, then move down.');
+  out.push('Your own posts stay near the top for half an hour, then move down.');
   out.push('Old posts wait at the bottom.');
   return out;
 }
