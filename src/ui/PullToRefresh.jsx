@@ -82,7 +82,7 @@ export default function PullToRefresh({ enabled = true, onRefresh }) {
     };
   }, [enabled]);
   return (<>
-    <div ref={el} className="ptr" data-state="idle" aria-hidden="true"><span className="ptrdisc"><ArrowDown className="ptrarrow" size={18} weight="bold" /><i className="ptrspin" /></span></div>
+    <div ref={el} className="ptr" data-state="idle" aria-hidden="true"><span className="ptrdisc"><ArrowDown className="ptrarrow" size={18} weight="bold" /><span className="ptrspin" /></span></div>
     <span ref={say} className="ptrsr" role="status" aria-live="polite" />
   </>);
 }

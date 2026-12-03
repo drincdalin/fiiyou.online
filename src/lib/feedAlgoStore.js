@@ -51,9 +51,10 @@ const posNum = (x) => (Number.isFinite(Number(x)) && Number(x) > 0 ? Number(x) :
 export function normalize(r) {
   if (!r || typeof r !== 'object') return emptyState();
   const chosen = r.hasChosen ?? r.decided;   // `decided`, `dismissals` and `lastPromptAt` are the DIY build's names
+  const hasChosen = chosen === 'custom' || chosen === 'default' ? chosen : null;
   return {
-    v: 2, algo: sanitizeAlgo(r.algo),
-    hasChosen: chosen === 'custom' || chosen === 'default' ? chosen : null,
+    v: 2, algo: hasChosen === 'custom' ? sanitizeAlgo(r.algo) : defaultAlgo(),   // nobody who has not tuned their own feed is pinned to an older default: they follow the current one
+    hasChosen,
     dismissCount: Math.min(99, Math.floor(posNum(r.dismissCount ?? r.dismissals))),
     lastDismissedAt: posNum(r.lastDismissedAt ?? r.lastPromptAt),
     updatedAt: posNum(r.updatedAt),

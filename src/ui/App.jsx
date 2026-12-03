@@ -36,6 +36,7 @@ const InviteModal = lazy(() => import('./InviteModal.jsx'));
 import NotificationsView, { NotificationList, useNotifCount } from './Notifications.jsx';
 import SettingsView from './SettingsView.jsx';
 import { FeedTunerSync } from './FeedTuner.jsx';
+import FeedTunerPrompt from './FeedTunerPrompt.jsx';
 import { PasswordMeter } from './PasswordMeter.jsx';
 import Captcha, { CAPTCHA_ON } from './Captcha.jsx';
 import { registerSW, forgetDevice, syncPush, listenForOpen, clearDeliveredNotifications } from './push.js';
@@ -755,6 +756,7 @@ export default function App() {
     </main>
     {inviteOpen && <Suspense fallback={null}><InviteModal me={me} onClose={() => setInviteOpen(false)} notify={notify} /></Suspense>}
     <FeedTunerSync userId={me.id} />   {/* keeps the account's feed choices in step across devices; draws nothing */}
+    <FeedTunerPrompt me={me} route={route} go={go} notify={notify} />   {/* the one-time "how should your feed work?" sheet, Home only */}
     {toast && <button type="button" className={`toast ${toast.type}`} role={toast.type === 'err' ? 'alert' : 'status'} title="Dismiss" onClick={() => setToast(null)} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>{toast.msg}</button>}
   </div>);
 }

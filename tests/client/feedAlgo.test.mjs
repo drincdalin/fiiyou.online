@@ -40,7 +40,7 @@ test('fresh: newer ranks first, and a missing date is just not fresh (not an err
 });
 test('close connections beat newer strangers when friends matter most; own posts count a little', () => {
   const a = only({ close: 4, fresh: 1 });
-  const r = rankPosts([post('stranger', { created_at: hoursAgo(1) }), post('friend', { created_at: hoursAgo(20), author_is_friend: true }), post('mine', { author_id: 'me', created_at: hoursAgo(20) })], a, ctx);
+  const r = rankPosts([post('stranger', { created_at: hoursAgo(1) }), post('friend', { created_at: hoursAgo(20), author_is_friend: true }), post('mine', { author_id: 'me', created_at: hoursAgo(2.5) })], a, ctx);
   assert.deepEqual(ids(r), ['friend', 'mine', 'stranger']);
 });
 test('near only counts when both localities are known and equal', () => {
@@ -314,26 +314,69 @@ const seenRows = () => [
   { id: 'p3', title: 'Mine', body: 'c', created_at: new Date(NOW - 3 * 6e4).toISOString(), author_id: 'me' },
   { id: 'p4', title: 'Four', body: 'd', created_at: new Date(NOW - 4 * 6e4).toISOString(), author_id: 'u3' },
 ];
-test('hideSeen is on by default and survives sanitizing, preset changes and old stored data', () => {
-  assert.equal(defaultAlgo().hideSeen, true); assert.equal(fromPreset('deep').hideSeen, true);
-  assert.equal(sanitizeAlgo({ hideSeen: false }).hideSeen, false); assert.equal(sanitizeAlgo({ hideSeen: 'no' }).hideSeen, true); assert.equal(sanitizeAlgo({ weights: {} }).hideSeen, true);
-  assert.equal(sameAlgo(sanitizeAlgo({ hideSeen: false }), defaultAlgo()), false);
+test('hideSeen is off by default (seen posts move down instead) and survives sanitizing, preset changes and old stored data', () => {
+  assert.equal(defaultAlgo().hideSeen, false); assert.equal(fromPreset('deep').hideSeen, false);
+  assert.equal(sanitizeAlgo({ hideSeen: true }).hideSeen, true); assert.equal(sanitizeAlgo({ hideSeen: 'no' }).hideSeen, false); assert.equal(sanitizeAlgo({ weights: {} }).hideSeen, false);
+  assert.equal(sameAlgo(sanitizeAlgo({ hideSeen: true }), defaultAlgo()), false);
   assert.ok(describeAlgo(defaultAlgo()).some((l) => /already seen/.test(l)));
+  assert.ok(describeAlgo({ ...defaultAlgo(), hideSeen: true }).some((l) => /Leaves out posts you have already seen/.test(l)));
 });
-test('rankPosts leaves out seen posts, never your own, and counts them', () => {
+test('rankPosts moves seen posts below the unseen ones, never your own, and drops nothing', () => {
   const seen = new Set(['p1', 'p3']);
   const r = rankPosts(seenRows(), defaultAlgo(), { meId: 'me', now: NOW, seen });
+  assert.equal(r.rows.length, 4); assert.equal(r.seenHidden, 0);
+  const at = (id) => r.rows.findIndex((x) => x.id === id);
+  assert.ok(at('p2') < at('p1') && at('p4') < at('p1'));   // unseen first, the seen post p1 after them
+  assert.ok(at('p3') < at('p1'));                          // their own post is never treated as seen, so it is not moved down
+});
+test('with hideSeen on, seen posts are left out, never your own, and counted', () => {
+  const seen = new Set(['p1', 'p3']);
+  const r = rankPosts(seenRows(), { ...defaultAlgo(), hideSeen: true }, { meId: 'me', now: NOW, seen });
   assert.deepEqual(r.rows.map((x) => x.id).sort(), ['p2', 'p3', 'p4']); assert.equal(r.seenHidden, 1); assert.equal(r.hidden, 0);
 });
-test('hideSeen off, applyMutes false, or an empty seen set keeps everything', () => {
-  const seen = new Set(['p1', 'p2']);
-  assert.equal(rankPosts(seenRows(), { ...defaultAlgo(), hideSeen: false }, { meId: 'me', now: NOW, seen }).rows.length, 4);
-  assert.equal(rankPosts(seenRows(), defaultAlgo(), { meId: 'me', now: NOW, seen, applyMutes: false }).rows.length, 4);   // "show everything for now"
-  const r = rankPosts(seenRows(), defaultAlgo(), { meId: 'me', now: NOW, seen: new Set() }); assert.equal(r.rows.length, 4); assert.equal(r.seenHidden, 0);
-  assert.equal(rankPosts(seenRows(), defaultAlgo(), { meId: 'me', now: NOW }).rows.length, 4);
+test('hideSeen with applyMutes false, or an empty or missing seen set, keeps everything', () => {
+  const seen = new Set(['p1', 'p2']); const hide = { ...defaultAlgo(), hideSeen: true };
+  assert.equal(rankPosts(seenRows(), hide, { meId: 'me', now: NOW, seen, applyMutes: false }).rows.length, 4);   // "show everything for now"
+  const r = rankPosts(seenRows(), hide, { meId: 'me', now: NOW, seen: new Set() }); assert.equal(r.rows.length, 4); assert.equal(r.seenHidden, 0);
+  assert.equal(rankPosts(seenRows(), hide, { meId: 'me', now: NOW }).rows.length, 4);
 });
-test('previewAlgo reports how many seen posts would be left out', () => {
-  assert.equal(previewAlgo(seenRows(), defaultAlgo(), { meId: 'me', now: NOW, seen: new Set(['p1', 'p2']) }).seenHidden, 2);
+test('previewAlgo reports how many seen posts would be left out (only when hideSeen is on)', () => {
+  const c = { meId: 'me', now: NOW, seen: new Set(['p1', 'p2']) };
+  assert.equal(previewAlgo(seenRows(), { ...defaultAlgo(), hideSeen: true }, c).seenHidden, 2);
+  assert.equal(previewAlgo(seenRows(), defaultAlgo(), c).seenHidden, 0);
+});
+
+/* ---------------- tiers: fresh first, old and your own older posts last ---------------- */
+test('your own older posts wait below everything fresh, so the feed is not a wall of yourself', () => {
+  const rows = [
+    post('m1', { author_id: 'me', created_at: hoursAgo(50) }), post('m2', { author_id: 'me', created_at: hoursAgo(60) }), post('m3', { author_id: 'me', created_at: hoursAgo(70) }),
+    post('o1', { author_id: 'u1', created_at: hoursAgo(30) }), post('o2', { author_id: 'u2', created_at: hoursAgo(40) }),
+  ];
+  const r = rankPosts(rows, defaultAlgo(), ctx);
+  assert.deepEqual(ids(r), ['o1', 'o2', 'm1', 'm2', 'm3']); assert.equal(r.rows.length, 5);
+});
+test('a post by someone else is old after 10 days (a friend after 21) and then comes after every newer one, still shown', () => {
+  const rows = [
+    post('old', { author_id: 'u1', created_at: hoursAgo(24 * 11), like_count: 40, comment_count: 20 }),
+    post('oldfriend', { author_id: 'u2', author_is_friend: true, created_at: hoursAgo(24 * 15) }),
+    post('new', { author_id: 'u3', created_at: hoursAgo(20) }),
+    post('ancientfriend', { author_id: 'u4', author_is_friend: true, created_at: hoursAgo(24 * 22) }),
+  ];
+  assert.deepEqual(ids(rankPosts(rows, defaultAlgo(), ctx)), ['new', 'oldfriend', 'old', 'ancientfriend']);   // fresh, then recent-ish friend, then old ones newest first
+});
+test('seen posts sit one tier down: below the unseen, above the old ones', () => {
+  const rows = [post('seenfresh', { author_id: 'u1', created_at: hoursAgo(2) }), post('unseen', { author_id: 'u2', created_at: hoursAgo(10) }), post('oldunseen', { author_id: 'u3', created_at: hoursAgo(24 * 12) })];
+  const r = rankPosts(rows, defaultAlgo(), { ...ctx, seen: new Set(['seenfresh']) });
+  assert.deepEqual(ids(r), ['unseen', 'seenfresh', 'oldunseen']);
+});
+test('the own-post cap and tiers do not apply to a person\'s own history', () => {
+  const rows = [post('a', { author_id: 'me', created_at: hoursAgo(100) }), post('b', { author_id: 'me', created_at: hoursAgo(200) })];
+  assert.deepEqual(ids(rankPosts(rows, defaultAlgo(), { ...ctx, ownOnly: true })), ['a', 'b']);
+});
+test('someone who never chose, or kept the default, always follows the current default', () => {
+  const old = { v: 2, algo: { ...defaultAlgo(), hideSeen: true }, hasChosen: 'default', dismissCount: 0, lastDismissedAt: 0, updatedAt: 5 };
+  assert.equal(normalize(old).algo.hideSeen, false); assert.equal(normalize({ ...old, hasChosen: null }).algo.hideSeen, false);
+  assert.equal(normalize({ ...old, hasChosen: 'custom' }).algo.hideSeen, true);   // a feed they tuned themselves is theirs
 });
 test('the seen list is per account, persists, drops the oldest past the cap and expires', () => {
   _resetSeenForTests(); const st = mkStore();

@@ -20,32 +20,18 @@
 .pshare .tabs { padding-bottom: 0; }
 .pshare .tabs button { flex: 1; min-width: 0; justify-content: center; }
 
-/* format picker: Story and Feed side by side, one height, the app's control radius */
-.pshare .psformat { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
-.pshare .psformat button { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2);
-  min-width: 0; min-height: 44px; padding: 0 var(--s-3); font-weight: 800;
-  background: var(--g1); color: var(--ink); border: var(--bd) solid var(--g3); border-radius: var(--rad-m); }
-.pshare .psformat button:hover { background: var(--g2); border-color: var(--muted); }
-.pshare .psformat button.on { border-color: var(--edge); box-shadow: var(--lift); }
-.pshare .psformat small { color: var(--muted); font-weight: 550; }
-
-/* background picker: the app's accent or a mono tint, two buttons the size of the
-   format picker's, the chosen one filled with the accent. Mono then shows the card's
-   six tints as 40px circles, the chosen one ringed in the accent's own contrast colour. */
-.pshare .psbg { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
-.pshare .psbg button { display: flex; align-items: center; justify-content: center; gap: var(--s-2);
-  min-width: 0; min-height: 44px; padding: 0 var(--s-3); font-weight: 800;
-  background: var(--g1); color: var(--ink); border: var(--bd) solid var(--g3); border-radius: var(--rad-m); }
-.pshare .psbg button:hover { background: var(--g2); border-color: var(--muted); }
-.pshare .psbg button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-
-.pshare .pstints { display: grid; gap: var(--s-2); }
-.pshare .pslabel { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
-.pshare .pstints-row { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-.pshare .pstint { width: 40px; height: 40px; min-height: 0; padding: 0;
-  border: var(--bd) solid var(--g3); border-radius: 50%; }
-.pshare .pstint:hover { border-color: var(--accent-fg); }
-.pshare .pstint.on { box-shadow: 0 0 0 2px var(--accent-fg); }
+/* controls under the preview: the format as a two-part switch, then one row of background colours */
+.pshare .pscontrols { display: grid; gap: var(--s-3); }
+.pshare .psformat { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--g1); border: var(--bd) solid var(--g3); border-radius: var(--rad-m); }
+.pshare .psformat button { display: flex; align-items: center; justify-content: center; gap: var(--s-2); min-width: 0; min-height: 40px; padding: 0 var(--s-3); font-weight: 800;
+  background: transparent; color: var(--ink2); border: 0; border-radius: calc(var(--rad-m) - 4px); box-shadow: none; }
+.pshare .psformat button:hover:not(.on) { background: var(--g2); }
+.pshare .psformat button.on { background: var(--accent); color: var(--on-accent); }
+.pshare .psformat small { color: inherit; opacity: .7; font-weight: 550; }
+.pshare .psswatches { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.pshare .psswatch { flex: none; width: 36px; height: 36px; min-height: 0; padding: 0; border: var(--bd) solid var(--g3); border-radius: 50%; box-shadow: none; }
+.pshare .psswatch:hover { border-color: var(--muted); }
+.pshare .psswatch.on { box-shadow: 0 0 0 2px var(--g0), 0 0 0 4px var(--accent-fg); }
 
 /* photo picker (multi-photo posts): one row of 56px squares, the chosen one on the accent.
    The row scrolls sideways when a post has many photos; the 4px inset is cancelled by the
@@ -66,7 +52,7 @@
    Its height is the cap and its width follows the shape: the cap times the shape's
    ratio (--ps-ratio) is the widest the frame may be, so a 4:5 frame on a narrow
    phone shrinks instead of running out of the panel. On desktop the cap is fixed. */
-.psprev { --ps-cap: min(42vh, 460px); justify-self: center; align-self: start; display: grid; place-items: center;
+.psprev { --ps-cap: min(40vh, 520px); justify-self: center; align-self: start; display: grid; place-items: center;
   width: min(100%, calc(var(--ps-cap) * var(--ps-ratio, 0.5625))); height: auto;
   aspect-ratio: var(--ps-ar, 9 / 16); overflow: hidden;
   background: var(--g0); border: var(--bd) solid var(--g3); border-radius: var(--rad-l); }
@@ -80,16 +66,16 @@
 .psprev .pserr { display: grid; justify-items: center; gap: var(--s-3); padding: var(--s-4); }
 @media (prefers-reduced-motion: reduce) { .psprev img { transition: none; } .psprev .boot { animation: none; } }
 
-/* actions: a 2x2 grid on phones, one row of four on desktop */
-.acts.pswrap { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
-.pswrap > button { min-height: 44px; padding-inline: var(--s-2); white-space: nowrap; }
-.pswrap > button:only-child { grid-column: 1 / -1; }
+/* actions: one big Share button and three icon buttons, stuck to the bottom of the sheet so they never scroll away */
+.pshare .psbar { position: sticky; bottom: calc(-1 * var(--s-4)); z-index: 2; display: flex; gap: var(--s-2); margin: 0 calc(-1 * var(--s-4)); padding: var(--s-3) var(--s-4); background: var(--g0); border-top: var(--bd) solid var(--g3); }
+.pshare .pssharebtn { flex: 1; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); font-weight: 800; }
+.pshare .psicons { display: flex; gap: var(--s-2); }
+.pshare .psicons button { width: 48px; min-height: 48px; padding: 0; display: grid; place-items: center; }
 
 /* desktop: room for four actions in one row, and the wider panel that needs */
 @media (min-width: 701px) {
   .modal .pshare { width: min(540px, 100%); gap: var(--s-3); }
-  .psprev { --ps-cap: min(48vh, 440px); }
-  .acts.pswrap { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-3); }
+  .psprev { --ps-cap: min(52vh, 520px); }
 }
 
 .psnote { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--muted); }

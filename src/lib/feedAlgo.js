@@ -56,7 +56,7 @@ const clampLevel = (n) => { const v = Math.round(Number(n)); return /** @type {L
 /** @param {string} id @returns {FeedAlgo} a fresh copy (callers edit it freely) */
 export function fromPreset(id = DEFAULT_PRESET_ID) {
   const p = PRESETS.find((x) => x.id === id) || PRESETS[0];
-  return { weights: { ...p.weights }, boost: [], mute: [], muteMode: 'hide', varied: p.varied, hideSeen: true, chrono: false };
+  return { weights: { ...p.weights }, boost: [], mute: [], muteMode: 'hide', varied: p.varied, hideSeen: false, chrono: false };   // hideSeen is opt-in now: by default a post you already saw just moves below the ones you have not (see rankPosts)
 }
 export const defaultAlgo = () => fromPreset(DEFAULT_PRESET_ID);
 
@@ -109,6 +109,11 @@ const OTHERS_FRESH_SHARE = 0.5;
 export const STALE_DAYS = 7;
 /** What is left of that pull in the first week past the line; it halves again every further week, so an old post's likes stop carrying it. */
 const STALE_KEEP = 0.25;
+/** Your own posts get this many hours near the top (so you see what you just posted), then they wait below everything from other people (a feed that is mostly yourself is a dead feed). */
+export const OWN_FRESH_H = 3;
+/** A post by someone who is not a friend is "old" after this many days, a friend's after OLD_DAYS_FRIEND. Old posts are never dropped, they come after everything newer. */
+export const OLD_DAYS_OTHERS = 10;
+export const OLD_DAYS_FRIEND = 21;
 const cap = (n, top) => Math.min(1, Math.log1p(Math.max(0, n)) / Math.log1p(top));
 const num = (x) => { const n = Number(x); return Number.isFinite(n) ? n : 0; };   // counts arrive as bigint-strings from the database; anything odd counts as 0
 
@@ -216,11 +221,28 @@ function spreadAuthors(list, { meId = null, byAuthor = true } = {}) {
   return out;
 }
 
+/** Is this post past its time for this person? Their own posts after OWN_FRESH_H, a friend's after OLD_DAYS_FRIEND days, anyone else's after OLD_DAYS_OTHERS. A post with no date is not old. */
+export function isTail(p, ctx = {}) {
+  if (ctx.ownOnly === true) return false;   // their own history: age is the whole point there
+  const t = Date.parse(p?.created_at); if (!Number.isFinite(t)) return false;
+  const ageH = Math.max(0, ((ctx.now ?? Date.now()) - t) / 36e5);
+  if (isMine(p, ctx)) return ageH > OWN_FRESH_H;
+  return ageH > 24 * (p?.author_is_friend ? OLD_DAYS_FRIEND : OLD_DAYS_OTHERS);
+}
+
 /**
  * Orders feed rows by a person's algorithm.
+ *
+ * The feed is laid out in tiers, best first, and nothing is ever dropped by them:
+ *   0  new to you, recent       ranked by the person's choices (score), authors spread out
+ *   1  already seen, recent     the same, below everything you have not seen yet
+ *   2  old, not seen            newest first (see isTail): old posts and your own older posts come after everything fresh
+ *   3  old, already seen
+ *   4  "show lower" words       always last
+ * A refresh therefore opens on what is new, and a feed with little new in it ends in older posts instead of a wall of your own.
  * @param {any[]} rows feed rows as the database returns them (newest first)
  * @param {FeedAlgo|null|undefined} algo null / invalid = the default
- * @param {RankContext & { applyMutes?: boolean }} ctx applyMutes false = "show everything for now": muted and already-seen posts stay in (still ranked). ctx.seen = ids already seen (only used when the algorithm has hideSeen on); your own posts are never left out. ctx.ownOnly = this is the person's own history, so the own-post cap does not apply
+ * @param {RankContext & { applyMutes?: boolean }} ctx applyMutes false = "show everything for now": muted and (with hideSeen) already-seen posts stay in. ctx.seen = ids already seen: they move down a tier, or are left out when the algorithm has hideSeen on; your own posts are never treated as seen. ctx.ownOnly = this is the person's own history, so the own-post cap and the tiers by age do not apply
  * @returns {{ rows: any[], hidden: number, seenHidden: number }} rows in display order, how many posts the muted words removed, and how many were left out because they were already seen
  */
 export function rankPosts(rows, algo, ctx = {}) {
@@ -228,23 +250,27 @@ export function rankPosts(rows, algo, ctx = {}) {
   const a = sanitizeAlgo(algo); const apply = ctx.applyMutes !== false;
   if (a.chrono) return { rows: [...input].sort(byNewest), hidden: 0, seenHidden: 0 };   // every algorithm off: exactly the plain newest-first feed
   let hidden = 0; let seenHidden = 0; const kept = [];
-  const lowered = new Set();
-  const seen = a.hideSeen && apply && ctx.seen && ctx.seen.size ? ctx.seen : null;
+  const lowered = new Set(); const seenSoft = new Set();
+  const seen = ctx.seen && ctx.seen.size ? ctx.seen : null;
   for (const p of input) {
-    if (seen && seen.has(p.id) && !(ctx.meId && p.author_id === ctx.meId)) { seenHidden++; continue; }
+    if (seen && seen.has(p.id) && !isMine(p, ctx)) {
+      if (a.hideSeen && apply) { seenHidden++; continue; }
+      if (!a.hideSeen) seenSoft.add(p);
+    }
     if (apply && isMuted(p, a, ctx)) { if (a.muteMode === 'hide') { hidden++; continue; } lowered.add(p); }
     kept.push(p);
   }
   const live = SIGNAL_IDS.some((id) => a.weights[id] > 0 && (id !== 'topics' || a.boost.length));
   const meId = ctx.ownOnly === true ? null : (ctx.meId ?? null);   // their own history: the own-post cap has no place there (see spreadAuthors)
-  if (!live && !lowered.size) return { rows: a.varied ? spreadAuthors(kept.sort(byNewest), { meId }) : kept.sort(byNewest), hidden, seenHidden };   // every signal off: plain newest-first
-  const sctx = { ...ctx, friendActivity: ctx.friendActivity ?? friendActivity(kept, ctx) };   // the Friends signal looks at each friend's top 8 loaded posts
-  const scored = kept.map((p) => ({ p, s: live ? scorePost(p, a, sctx) : 0 }));
-  scored.sort((x, y) => (lowered.has(x.p) !== lowered.has(y.p) ? (lowered.has(x.p) ? 1 : -1) : (y.s - x.s) || byNewest(x.p, y.p)));   // "show lower" always goes below the rest
-  let out = scored.map((x) => x.p);
-  if (a.varied || meId != null) {
-    const top = out.filter((p) => !lowered.has(p)); const low = out.filter((p) => lowered.has(p));
-    out = [...spreadAuthors(top, { meId, byAuthor: a.varied }), ...low];
+  const sctx = live ? { ...ctx, friendActivity: ctx.friendActivity ?? friendActivity(kept, ctx) } : ctx;   // the Friends signal looks at each friend's top 8 loaded posts
+  const tail = new Set(); for (const p of kept) if (isTail(p, ctx)) tail.add(p);
+  const tierOf = (p) => (lowered.has(p) ? 4 : (tail.has(p) ? 2 : 0) + (seenSoft.has(p) ? 1 : 0));
+  const scored = kept.map((p) => ({ p, t: tierOf(p), s: live ? scorePost(p, a, sctx) : 0 }));
+  scored.sort((x, y) => (x.t - y.t) || (x.t >= 2 && x.t < 4 ? byNewest(x.p, y.p) : (y.s - x.s) || byNewest(x.p, y.p)));
+  const out = [];
+  for (let t = 0; t <= 4; t++) {
+    const group = scored.filter((x) => x.t === t).map((x) => x.p);
+    out.push(...(t < 4 && (a.varied || meId != null) ? spreadAuthors(group, { meId, byAuthor: a.varied }) : group));
   }
   return { rows: out, hidden, seenHidden };
 }
@@ -288,7 +314,9 @@ export function describeAlgo(algo) {
   if (a.boost.length) out.push(`You want more of: ${a.boost.join(', ')}.`);
   if (a.mute.length) out.push(a.muteMode === 'hide' ? `Hides posts that mention: ${a.mute.join(', ')}.` : `Moves posts that mention ${a.mute.join(', ')} to the bottom.`);
   if (a.varied) out.push('Mixes in different people, so nobody takes over your feed.');
-  if (a.hideSeen) out.push('Leaves out posts you have already seen.');
+  out.push(a.hideSeen ? 'Leaves out posts you have already seen.' : 'Puts posts you have already seen below the new ones.');
+  out.push('Your own posts stay near the top for a few hours, then move down.');
+  out.push('Old posts wait at the bottom.');
   return out;
 }
 
@@ -314,7 +342,7 @@ export function previewAlgo(rows, algo, ctx = {}) {
   const boosted = !a.chrono && a.boost.length ? input.filter((p) => countHits(haystack(p), a.boost) > 0).length : 0;
   const lowered = !a.chrono && a.muteMode === 'lower' ? input.filter((p) => isMuted(p, a, ctx)).length : 0;
   const actx = { ...ctx, friendActivity: friendActivity(ranked.rows, ctx) };
-  const top = ranked.rows.slice(0, 3).map((p) => {
+  const top = ranked.rows.slice(0, 5).map((p) => {
     const s = signalsOf(p, actx, a.boost); let best = ''; let max = 0;
     for (const id of SIGNAL_IDS) { const v = LEVEL_VALUE[a.weights[id]] * s[id]; if (v > max) { max = v; best = SHORT[id]; } }
     return { id: p.id, label: clip(p.title || p.body || 'Post', 56), why: a.chrono ? '' : best };

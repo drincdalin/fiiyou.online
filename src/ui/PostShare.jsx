@@ -81,7 +81,7 @@ export async function renderPostImage(p, { avatarUrl, imageUrl, format = 'story'
   const [pic, face] = await Promise.all([bitmap(imageUrl), bitmap(avatarUrl)]);
   const sheet = {
     theme: { accent_color: css('--accent'), card_color: css('--t-card'), text_color: css('--t-text') },
-    post: { body: p.body, title: p.title, created_at: p.created_at, date: p.date },
+    post: { body: p.body, title: p.title, created_at: p.created_at, date: p.date, likes: p.like_count, comments: p.comment_count },
     author: { handle: p.author_username, displayName: p.author_display_name },
     avatarSrc: face,
     background,
@@ -260,47 +260,7 @@ export default function PostShareModal({ p, img, photos, onClose, notify }) {
       <button role="tab" aria-selected={tab === 'image'} className={tab === 'image' ? 'on' : ''} onClick={() => setTab('image')}><ImageSquare size={16} weight="bold" aria-hidden="true" />Story image</button></div>
 
     {tab === 'image' && <>
-      {/* Story or Feed: the preview frame, the card and the saved file all follow the choice. */}
-      <div className="psformat" role="group" aria-label="Image format">
-        {FORMATS.map((f) => (
-          <button key={f.id} type="button" className={format === f.id ? 'on' : ''} aria-pressed={format === f.id}
-            onClick={() => setFormat(f.id)} title={f.id === 'story' ? '9:16 story' : '4:5 feed'}>
-            <b>{f.label}</b><small>{f.ratio}</small>
-          </button>
-        ))}
-      </div>
-      {/* The card's field: the app's accent, or one of the card's six dark mono tints.
-          The choice is this share's only; it is never written to the profile. */}
-      <div className="psbg" role="group" aria-label="Background">
-        {POST_BACKGROUND_MODES.map((id) => (
-          <button key={id} type="button" className={background === id ? 'on' : ''} aria-pressed={background === id}
-            onClick={() => setBackground(id)}>
-            <b>{POST_MODE_LABELS[id] || id}</b>
-          </button>
-        ))}
-      </div>
-      {background === 'mono' && <div className="pstints">
-        <p className="pslabel" aria-hidden="true">Tint</p>
-        <div className="pstints-row" role="group" aria-label="Tint">
-          {POST_MONO_TINTS.map((hex, i) => {
-            const name = POST_TINT_NAMES[hex] || `Tint ${i + 1}`;
-            return (
-              <button key={hex} type="button" className={`pstint${tint === hex ? ' on' : ''}`}
-                style={{ background: hex }} aria-label={name} aria-pressed={tint === hex}
-                title={name} onClick={() => setTint(hex)} />
-            );
-          })}
-        </div>
-      </div>}
-      {/* Multi-photo posts only: thumbnails, one per photo, and the chosen one is the card. */}
-      {paths.length > 1 && <div className="pspick" role="group" aria-label="Choose the photo to share">
-        {paths.map((path, k) => (
-          <button key={path} type="button" className={k === pick ? 'on' : ''} aria-pressed={k === pick}
-            aria-label={`Photo ${k + 1} of ${paths.length}`} onClick={() => setPick(k)}>
-            {srcFor(path) ? <img src={srcFor(path)} alt="" /> : <span className="pspickph" aria-hidden="true" />}
-          </button>
-        ))}
-      </div>}
+      {/* The card first: it is what you are making. The controls sit under it, close enough to use with one thumb. */}
       <div className="psprev" style={{ '--ps-ar': pose.ar, '--ps-ratio': pose.w / pose.h }} aria-busy={building}>
         {err ? <div className="pserr">
           <p className="err" role="alert">{err}</p>
@@ -310,11 +270,46 @@ export default function PostShareModal({ p, img, photos, onClose, notify }) {
             : building ? <div className="boot" role="status">Making the image…</div>
               : <p className="err" role="alert">The image could not be made. Try again.</p>}
       </div>
-      <div className="acts pswrap">
-        <button type="button" className="primary" onClick={share} disabled={!url}><ShareNetwork size={16} weight="bold" aria-hidden="true" />Share…</button>
-        <button type="button" className="ghost" onClick={download} disabled={!url}><DownloadSimple size={16} weight="bold" aria-hidden="true" />Download</button>
-        <button type="button" className="ghost" onClick={copyImage} disabled={!url}><CopySimple size={16} weight="bold" aria-hidden="true" />Copy image</button>
-        <button type="button" className="ghost" onClick={copyLink}><LinkSimple size={16} weight="bold" aria-hidden="true" />Copy link</button>
+      <div className="pscontrols">
+        {/* Story or Feed: the preview frame, the card and the saved file all follow the choice. */}
+        <div className="psformat" role="group" aria-label="Image format">
+          {FORMATS.map((f) => (
+            <button key={f.id} type="button" className={format === f.id ? 'on' : ''} aria-pressed={format === f.id}
+              onClick={() => setFormat(f.id)} title={f.id === 'story' ? '9:16 story' : '4:5 feed'}>
+              {f.label}<small>{f.ratio}</small>
+            </button>
+          ))}
+        </div>
+        {/* The card's field, one row: your app colour, then the six tints. The choice is this share's only; it is never written to the profile. */}
+        <div className="psswatches" role="group" aria-label="Background colour">
+          <button type="button" className={`psswatch${background === 'accent' ? ' on' : ''}`} style={{ background: css('--accent') }}
+            aria-label="Your app colour" aria-pressed={background === 'accent'} title="Your app colour" onClick={() => setBackground('accent')} />
+          {POST_MONO_TINTS.map((hex, i) => {
+            const name = POST_TINT_NAMES[hex] || `Tint ${i + 1}`;
+            const on = background === 'mono' && tint === hex;
+            return (
+              <button key={hex} type="button" className={`psswatch${on ? ' on' : ''}`} style={{ background: hex }}
+                aria-label={name} aria-pressed={on} title={name} onClick={() => { setBackground('mono'); setTint(hex); }} />
+            );
+          })}
+        </div>
+      </div>
+      {/* Multi-photo posts only: thumbnails, one per photo, and the chosen one is the card. */}
+      {paths.length > 1 && <div className="pspick" role="group" aria-label="Choose the photo to share">
+        {paths.map((path, k) => (
+          <button key={path} type="button" className={k === pick ? 'on' : ''} aria-pressed={k === pick}
+            aria-label={`Photo ${k + 1} of ${paths.length}`} onClick={() => setPick(k)}>
+            {srcFor(path) ? <img src={srcFor(path)} alt="" /> : <span className="pspickph" aria-hidden="true" />}
+          </button>
+        ))}
+      </div>}
+      <div className="psbar">
+        <button type="button" className="primary pssharebtn" onClick={share} disabled={!url}><ShareNetwork size={18} weight="bold" aria-hidden="true" />Share</button>
+        <div className="psicons">
+          <button type="button" className="ghost" onClick={download} disabled={!url} aria-label="Download image" title="Download"><DownloadSimple size={20} weight="bold" aria-hidden="true" /></button>
+          <button type="button" className="ghost" onClick={copyImage} disabled={!url} aria-label="Copy image" title="Copy image"><CopySimple size={20} weight="bold" aria-hidden="true" /></button>
+          <button type="button" className="ghost" onClick={copyLink} aria-label="Copy link" title="Copy link"><LinkSimple size={20} weight="bold" aria-hidden="true" /></button>
+        </div>
       </div>
       <small className={`psnote${result?.bad ? ' bad' : ''}`} role="status" aria-live="polite">
         {result

@@ -10,7 +10,8 @@ html.ptr-on, html.ptr-on body { overscroll-behavior-y: contain; }   /* the brows
 .ptrarrow { transition: transform var(--dur-1) var(--ease-out); transform: rotate(calc(var(--r, 0) * 150deg)); }
 .ptr[data-state="ready"] .ptrarrow { transform: rotate(180deg); color: var(--accent-fg, var(--ink)); }
 .ptr[data-state="ready"] .ptrdisc { border-color: var(--accent); }
-.ptrspin { position: absolute; inset: 8px; border-radius: 50%; border: 3px solid var(--g3); border-top-color: var(--accent); opacity: 0; animation: ptr-spin .8s linear infinite; }
+.ptrspin { position: absolute; inset: 8px; display: block; width: auto; height: auto; background: none;   /* a <span>, never an <i>: the global `i` rule (skeleton lines) gave the spinner a grey fill and the disc's full size, which drew a second disc on every refresh */
+  border-radius: 50%; border: 3px solid var(--g3); border-top-color: var(--accent); opacity: 0; animation: ptr-spin .8s linear infinite; }
 .ptr[data-state="busy"] .ptrspin { opacity: 1; }
 .ptr[data-state="busy"] .ptrarrow { opacity: 0; }
 .ptrsr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
