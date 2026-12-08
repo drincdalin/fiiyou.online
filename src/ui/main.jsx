@@ -32,6 +32,7 @@ import './pullRefresh.css';   // pull-to-refresh on touch screens
 import './feedTuner.css';   // Feed Tuner: the tuner, the line above the feed and the first-time launch card (loads after fintech.css so it has the last word)
 import './phoneProfile.css';// phone profile per-device layout/theme (loads last so it has the final word)
 import './homepage.css';    // one square button, tile and tab (docs/DESIGN_HOMEPAGE.md §4.1–4.3; loads last, profiles excluded)
+import './motion.css';      // how the app moves (loads last; everything behind prefers-reduced-motion: no-preference)
 
 bootRouter();       // old /#/... links become real paths
 const inviter = captureInvite({ base: import.meta.env.BASE_URL.replace(/\/$/, '') });   // /invite/<username>: remember who invited you, then show the normal page

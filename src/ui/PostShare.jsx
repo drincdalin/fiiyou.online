@@ -157,7 +157,7 @@ export function SharedPostCard({ data, go }) {
 }
 
 export default function PostShareModal({ p, img, photos, onClose, notify }) {
-  const [tab, setTab] = useState('chat');
+  const [tab, setTab] = useState('link');   // the plain link comes first: it is what most people want
   const [blob, setBlob] = useState(null); const [url, setUrl] = useState(null); const [err, setErr] = useState('');
   const [list, setList] = useState(null); const [q, setQ] = useState(''); const [note, setNote] = useState(''); const [sent, setSent] = useState({}); const [busy, setBusy] = useState(null);
   const [result, setResult] = useState(null);   // { text, bad } — what the last image action did
@@ -180,6 +180,8 @@ export default function PostShareModal({ p, img, photos, onClose, notify }) {
   const chosen = paths[Math.min(pick, paths.length - 1)] || null;
   const chosenUrl = chosen ? srcFor(chosen) : null;
   const avatarUrl = img[p.author_avatar_path] || null;
+
+  useEffect(() => { setResult(null); }, [tab]);   // a message about one tab does not follow you to the next
 
   useEffect(() => { const k = (e) => e.key === 'Escape' && onClose(); addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
 
@@ -246,6 +248,16 @@ export default function PostShareModal({ p, img, photos, onClose, notify }) {
     } catch { oops(`Could not copy the link. It is ${postUrl}`); }
   };
 
+  const canShareLink = typeof navigator.share === 'function';
+  const shareLink = async () => {   // phones: the system share sheet with the link; anything else: copy it
+    if (!canShareLink) { await copyLink(); return; }
+    const excerpt = String(p.title || p.body || '').replace(/\s+/g, ' ').trim();
+    try {
+      await navigator.share({ title: `@${p.author_username} on fiiyou`, text: excerpt.length > 120 ? `${excerpt.slice(0, 119).trimEnd()}…` : excerpt, url: postUrl });
+      say('Shared.');
+    } catch (e) { if (e?.name !== 'AbortError') await copyLink(); }   // the sheet failed to open: the link is copied instead
+  };
+
   const send = async (f) => {
     setBusy(f.id);
     try { await sendChat(f.id, encodeSharedPost(p, note)); setSent((s) => ({ ...s, [f.id]: true })); notify(`Sent to ${f.display_name || f.username}`); }
@@ -256,8 +268,25 @@ export default function PostShareModal({ p, img, photos, onClose, notify }) {
   return (<div className="modal" onClick={onClose}><div className="panel mform pshare" role="dialog" aria-modal="true" aria-label="Share post" onClick={(e) => e.stopPropagation()}>
     <header className="pshead"><h3>Share post</h3><button type="button" className="ghost" onClick={onClose} aria-label="Close"><X size={16} weight="bold" aria-hidden="true" /></button></header>
     <div className="tabs" role="tablist">
-      <button role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'on' : ''} onClick={() => setTab('chat')}><ChatCircle size={16} weight="bold" aria-hidden="true" />Send in chat</button>
-      <button role="tab" aria-selected={tab === 'image'} className={tab === 'image' ? 'on' : ''} onClick={() => setTab('image')}><ImageSquare size={16} weight="bold" aria-hidden="true" />Story image</button></div>
+      <button role="tab" aria-selected={tab === 'link'} className={tab === 'link' ? 'on' : ''} onClick={() => setTab('link')}><LinkSimple size={16} weight="bold" aria-hidden="true" />Link</button>
+      <button role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'on' : ''} onClick={() => setTab('chat')}><ChatCircle size={16} weight="bold" aria-hidden="true" />Chat</button>
+      <button role="tab" aria-selected={tab === 'image'} className={tab === 'image' ? 'on' : ''} onClick={() => setTab('image')}><ImageSquare size={16} weight="bold" aria-hidden="true" />Image</button></div>
+
+    {tab === 'link' && <>
+      {/* A plain link to the post. "Share link" opens the phone's own share sheet (Instagram DMs, WhatsApp, Messenger, SMS, ...); where there is none it copies. */}
+      <div className="pslink">
+        <input readOnly value={postUrl} aria-label="Post link" onFocus={(e) => e.target.select()} onClick={(e) => e.target.select()} />
+      </div>
+      <div className="pslinkbar">
+        <button type="button" className="primary pssharebtn" onClick={shareLink}><ShareNetwork size={18} weight="bold" aria-hidden="true" />{canShareLink ? 'Share link' : 'Copy link'}</button>
+        {canShareLink && <button type="button" className="ghost" onClick={copyLink} aria-label="Copy link" title="Copy link"><CopySimple size={20} weight="bold" aria-hidden="true" /></button>}
+      </div>
+      <small className={`psnote${result?.bad ? ' bad' : ''}`} role="status" aria-live="polite">
+        {result
+          ? <>{result.bad ? <WarningCircle size={14} weight="bold" aria-hidden="true" /> : <Check size={14} weight="bold" aria-hidden="true" />}{result.text}</>
+          : 'Anyone signed in to fiiyou can open it. For an Instagram Story, use the Image tab.'}
+      </small>
+    </>}
 
     {tab === 'image' && <>
       {/* The card first: it is what you are making. The controls sit under it, close enough to use with one thumb. */}

@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { House, User, MapPin, ChatCircle, ShieldCheck, Heart, X, CaretLeft, CaretRight, Flag, PencilSimple, Trash, PaperPlaneRight, ImageSquare, CalendarBlank, ShareNetwork, DotsThree, Clock, ImageBroken, UsersThree, Link as LinkIcon, ArrowSquareOut, SlidersHorizontal } from '@phosphor-icons/react';
 import PostShareModal from './PostShare.jsx';
+import { SHARE_ORIGIN } from './storyImage.js';
 import { posts, safety } from '../index.js';
 import { friendlyError } from './errors.jsx';
 import { Avatar, ago, Rich, useImages, FadeImg, fullDate, reducedMotion, useBackToClose, useDialog, useTouchScreen, fmtCount } from './shared.jsx';
@@ -196,7 +197,7 @@ export function PostCard({ p, me, img, go, onChange, onDelete, notify, expanded 
     tapT.current = setTimeout(() => { tapT.current = 0; setZi(k); setZoom(true); }, 260);
   };
   useEffect(() => () => clearTimeout(tapT.current), []);
-  const copyLink = async () => { try { await navigator.clipboard.writeText(`${location.origin}/post/${p.id}`); notify('Link copied'); } catch { notify('Could not copy the link', 'err'); } };
+  const copyLink = async () => { try { await navigator.clipboard.writeText(`${SHARE_ORIGIN}/post/${p.id}`); notify('Link copied'); } catch { notify('Could not copy the link', 'err'); } };
   const save = async () => { try { const r = await posts.updatePost(p.id, { body, title: p.kind === 'event' ? title : undefined }); onChange({ ...p, body: r.body, title: r.title, edited_at: r.edited_at }); setEdit(false); notify('Post updated'); } catch (e) { fail(e); } };
   const dropImg = async () => { try { await posts.updatePost(p.id, { body: p.body }, { removeImage: true, oldImage: p.image_path, oldExtras: extra }); onChange({ ...p, image_path: null, extra_images: [] }); } catch (e) { fail(e); } };
   const del = async () => { if (!(await ask({ title: 'Delete this post?', message: 'This cannot be undone.', confirmLabel: 'Delete', danger: true }))) return; try { await posts.deletePost(p.id, p.image_path, extra); window.dispatchEvent(new CustomEvent('fiiyou:postgone', { detail: p.id })); onDelete(p.id); notify('Post deleted'); } catch (e) { fail(e); } };

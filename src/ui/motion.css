@@ -1,0 +1,74 @@
+/* ======================================================================
+   motion.css: how the app moves. Loads last.
+
+   Rules it keeps, so it stays calm instead of busy:
+     * things arrive from where they live (cards from below, sheets from the
+       edge they are attached to, a toast from the dock) and stop quickly;
+     * one spring (--ease-spring, a small overshoot) for things you caused,
+       the plain ease-out for things the app did;
+     * motion confirms an action (a like, a tab, a save) or introduces content
+       once. Nothing loops except the unread badge, slowly;
+     * only transform and opacity move, so nothing reflows;
+     * everything is behind prefers-reduced-motion: no-preference. With reduce
+       on, the app is exactly as still as it was.
+   ====================================================================== */
+:root { --ease-spring: cubic-bezier(.22, 1.18, .36, 1); }
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes m-rise { from { opacity: 0; transform: translateY(16px) scale(.985); } }
+  @keyframes m-reveal { from { opacity: 0; transform: translateY(26px) scale(.985); } to { opacity: 1; transform: none; } }
+  @keyframes m-view { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes m-fade { from { opacity: 0; } }
+  @keyframes m-sheet { from { opacity: 0; transform: translateY(36px) scale(.975); } }
+  @keyframes m-toast { from { opacity: 0; transform: translate(-50%, 22px) scale(.96); } }
+  @keyframes m-heart {
+    0% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(255, 77, 109, 0)); }
+    28% { transform: scale(1.5) rotate(-10deg); filter: drop-shadow(0 0 7px rgba(255, 77, 109, .85)); }
+    55% { transform: scale(.9) rotate(5deg); }
+    78% { transform: scale(1.08); }
+    100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(255, 77, 109, 0)); }
+  }
+  @keyframes m-tick { 0% { transform: translateY(7px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+  @keyframes m-navpop { 0% { transform: scale(.7); } 60% { transform: scale(1.14); } 100% { transform: scale(1); } }
+  @keyframes m-badge { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
+  @keyframes m-check { from { transform: scale(.3) rotate(-30deg); opacity: 0; } 70% { transform: scale(1.18); } to { transform: none; opacity: 1; } }
+
+  /* pages: the whole view settles in when you move between screens */
+  .view { animation: m-view 340ms var(--ease-out) backwards !important; }
+
+  /* the feed: the first cards settle in one after another, later ones are revealed as you scroll to them */
+  .post { animation: m-rise 480ms var(--ease-spring) backwards; }
+  .post:nth-child(2) { animation-delay: 70ms; }
+  .post:nth-child(3) { animation-delay: 140ms; }
+  .post:nth-child(4) { animation-delay: 210ms; }
+  @supports (animation-timeline: view()) {
+    .post:nth-child(n + 4) { animation: m-reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; animation-delay: 0s; }
+  }
+  @media (hover: hover) {
+    .post { transition: transform var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), border-color var(--dur-1) var(--ease-out); }
+    .post:hover { transform: translateY(-2px); }
+  }
+
+  /* a like: the heart kicks and glows, the number rolls up */
+  .like.pop svg { animation: m-heart 600ms var(--ease-spring); transform-origin: 50% 55%; }
+  .like.pop .cnt { display: inline-block; animation: m-tick 380ms var(--ease-spring); }
+
+  /* sheets and dialogs: the scrim fades, the panel rises from its edge with a small settle */
+  .modal { animation: m-fade var(--dur-2) var(--ease-out); }
+  .modal > :is(.panel, .dlgcard, .mform, .ftprompt, .pshare) { animation: m-sheet 380ms var(--ease-spring) backwards; }
+  .toast { animation: m-toast 420ms var(--ease-spring); }
+
+  /* the dock: the tab you tap pops in, a waiting unread count breathes */
+  .nav .navlinks > button.on .navicw svg { animation: m-navpop 380ms var(--ease-spring); }
+  .nav .navicw .dotb, .nav .navicw .avdot { animation: m-badge 2.8s ease-out infinite; }
+
+  /* pressing: everything tappable gives a little */
+  :is(.tabs button, .tagchip, .ftpreset, .ftpchoice, .ftmode button, .psformat button, .psswatch):active:not(:disabled) { transform: scale(.96); }
+  :is(.tabs button, .tagchip, .ftpreset, .ftpchoice, .ftmode button, .psformat button, .psswatch) { transition-property: background-color, border-color, color, transform, box-shadow; transition-duration: var(--dur-1); transition-timing-function: var(--ease-out); }
+  .psswatch.on { transform: scale(1.1); }
+
+  /* the feed tuner: sliders fill smoothly, a chosen mix gets its check, the save bar rises in */
+  .ftbar::before { transition: width var(--dur-2) var(--ease-out); }
+  .ftpreset.on .ftpicon svg, .ftpchoice.on .ftpico svg { animation: m-check 360ms var(--ease-spring); }
+  .ftactions { animation: m-sheet 360ms var(--ease-spring) backwards; }
+}
