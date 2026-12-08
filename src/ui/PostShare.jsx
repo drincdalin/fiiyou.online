@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { X, DownloadSimple, ShareNetwork, CopySimple, LinkSimple, PaperPlaneRight, Check, WarningCircle, ImageSquare, ChatCircle } from '@phosphor-icons/react';
+import { X, DownloadSimple, ShareNetwork, CopySimple, LinkSimple, PaperPlaneRight, Check, WarningCircle, ImageSquare, ChatCircle, MagnifyingGlass } from '@phosphor-icons/react';
 import { friends, social } from '../index.js';
 import { decodeGif } from '../lib/gifs.js';
 import { Avatar, useImages } from './shared.jsx';
@@ -265,7 +265,7 @@ export default function PostShareModal({ p, img, photos, onClose, notify }) {
     setBusy(null);
   };
 
-  return (<div className="modal" onClick={onClose}><div className="panel mform pshare" role="dialog" aria-modal="true" aria-label="Share post" onClick={(e) => e.stopPropagation()}>
+  return (<div className="modal" onClick={onClose}><div className={`panel mform pshare${tab === 'chat' ? ' pschat' : ''}`} role="dialog" aria-modal="true" aria-label="Share post" onClick={(e) => e.stopPropagation()}>
     <header className="pshead"><h3>Share post</h3><button type="button" className="ghost" onClick={onClose} aria-label="Close"><X size={16} weight="bold" aria-hidden="true" /></button></header>
     <div className="tabs" role="tablist">
       <button role="tab" aria-selected={tab === 'link'} className={tab === 'link' ? 'on' : ''} onClick={() => setTab('link')}><LinkSimple size={16} weight="bold" aria-hidden="true" />Link</button>
@@ -350,14 +350,21 @@ export default function PostShareModal({ p, img, photos, onClose, notify }) {
     </>}
 
     {tab === 'chat' && <>
-      <input value={note} maxLength={200} placeholder="Add a message (optional)" onChange={(e) => setNote(e.target.value)} aria-label="Message" />
-      <input value={q} placeholder="Search friends…" onChange={(e) => setQ(e.target.value)} aria-label="Search friends" />
+      {/* Who first, then the words that travel with the post: the search and the list are the job, the note is the footer. */}
+      <label className="pssearch">
+        <MagnifyingGlass size={16} weight="bold" aria-hidden="true" />
+        <input value={q} placeholder="Search friends…" onChange={(e) => setQ(e.target.value)} aria-label="Search friends" autoComplete="off" />
+      </label>
       <div className="pslist">
-        {!list ? <RowsSkeleton n={3} label="Loading friends" /> : !shown.length ? <p className="empty">{list.length ? 'No match.' : 'Add some friends to send posts to.'}</p>
+        {!list ? <RowsSkeleton n={3} label="Loading friends" /> : !shown.length ? <p className="empty">{list.length ? 'No friend matches that.' : 'Add some friends to send posts to.'}</p>
           : shown.map((f) => (<div className="row" key={f.id}><Avatar src={av[f.avatar_path]} size={40} />
             <span className="link"><b>{f.display_name || f.username}</b><small>@{f.username}</small></span>
-            <button className={sent[f.id] ? 'ghost sm' : 'primary sm'} disabled={busy === f.id || sent[f.id]} onClick={() => send(f)}>
+            <button type="button" className={`${sent[f.id] ? 'ghost' : 'primary'} sm pssend`} disabled={busy === f.id || sent[f.id]} onClick={() => send(f)}>
               {sent[f.id] ? <><Check size={14} weight="bold" aria-hidden="true" />Sent</> : <><PaperPlaneRight size={14} weight="bold" aria-hidden="true" />Send</>}</button></div>))}
+      </div>
+      <div className="psnotebar">
+        <input value={note} maxLength={200} placeholder="Add a message (optional)" onChange={(e) => setNote(e.target.value)} aria-label="Message to send with the post" />
+        <small>Goes with the post to whoever you tap Send on.</small>
       </div>
     </>}
   </div></div>);

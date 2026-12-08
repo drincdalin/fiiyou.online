@@ -81,10 +81,30 @@
 .psnote { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--muted); }
 .psnote.bad { color: var(--red); }
 .pshare :is(button, select, input):focus-visible { outline: var(--focus-w) solid var(--accent-fg); outline-offset: var(--focus-off); }
-.pslist { display: grid; gap: 8px; max-height: 44vh; overflow: auto; overscroll-behavior: contain; }
-.pslist .row { display: flex; align-items: center; gap: 10px; padding: .45rem .6rem; background: var(--g1); border: 1px solid var(--g3); border-radius: var(--rad-l); }
-.pslist .row .link { flex: 1; min-width: 0; display: grid; }
+/* Chat tab: the panel is one column of a fixed height, so the friends list takes what is left and scrolls
+   by itself; the search stays on top and the message bar stays at the bottom, neither ever scrolls away. */
+.modal .pshare.pschat { display: flex; flex-direction: column; gap: var(--s-3); overflow: hidden; height: min(640px, calc(100dvh - 28px)); }
+.modal .pshare.pschat > * { flex: none; min-height: 0; }
+.pssearch { position: relative; display: block; }
+.pssearch svg { position: absolute; left: var(--s-3); top: 50%; translate: 0 -50%; color: var(--muted); pointer-events: none; }
+.pssearch input { min-height: 44px; padding-left: 38px; }
+.modal .pshare.pschat > .pslist { flex: 1 1 auto; }
+.pslist { display: grid; align-content: start; gap: var(--s-2); overflow: auto; overscroll-behavior: contain; padding: 2px 2px var(--s-5); margin: 0 -2px;
+  scrollbar-width: thin; scrollbar-color: var(--g4) transparent;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent); }
+.pslist .row { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); background: var(--g1); border: var(--bd) solid var(--g3); border-radius: var(--rad-l); transition: border-color var(--dur-1); }
+.pslist .row:hover { border-color: var(--g4); }
+.pslist .row .link { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
 .pslist .row .link > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pslist .row .link small { color: var(--muted); }
+.pslist .empty { margin: var(--s-6) 0; text-align: center; color: var(--muted); }
+.pssend { flex: none; min-width: 84px; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+@media (prefers-reduced-motion: reduce) { .pslist .row { transition: none; } }
+
+/* the message that travels with the post: one field and one quiet line, fixed to the bottom of the sheet */
+.psnotebar { display: grid; gap: 6px; padding-top: var(--s-3); border-top: var(--bd) solid var(--g3); }
+.psnotebar input { min-height: 44px; }
+.psnotebar small { color: var(--muted); }
 
 /* ---- shared post card inside a chat bubble (selectors are specific on purpose: this file loads before styles.css) ---- */
 .brow .bub.hasshare { padding: .35rem .35rem .3rem; }
