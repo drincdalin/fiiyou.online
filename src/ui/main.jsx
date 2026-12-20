@@ -33,6 +33,7 @@ import './feedTuner.css';   // Feed Tuner: the tuner, the line above the feed an
 import './phoneProfile.css';// phone profile per-device layout/theme (loads last so it has the final word)
 import './homepage.css';    // one square button, tile and tab (docs/DESIGN_HOMEPAGE.md §4.1–4.3; loads last, profiles excluded)
 import './motion.css';      // how the app moves (loads last; everything behind prefers-reduced-motion: no-preference)
+import './postUi.css';      // post cards, the post menu, the photo viewer, report / share sheets and the open-post page (loads after motion.css so it has the final word)
 
 bootRouter();       // old /#/... links become real paths
 const inviter = captureInvite({ base: import.meta.env.BASE_URL.replace(/\/$/, '') });   // /invite/<username>: remember who invited you, then show the normal page

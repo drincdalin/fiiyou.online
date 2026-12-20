@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { media } from '../index.js';
 import { PageLoading } from './states.jsx';
 import { Link, ProfileLink, internalLink } from './router.jsx';
 import { splitTrailing } from '../lib/links.js';
+
+/** Draws its children on <body>. A post card moves (rise-in, hover lift, scroll reveal), and a moved element becomes the frame of reference for anything
+ *  position: fixed inside it: the photo viewer, the report form and the share sheet then opened inside the card, cut off by it. Overlays belong on the page. */
+export function Portal({ children }) { return typeof document === 'undefined' ? null : createPortal(children, document.body); }
 
 const RETRY = [800, 2500];   // a link that could not be made is tried again after these many ms before the image is called missing
 /** paths -> { path: url | null }. undefined = still loading (or being retried), null = could not be made after the retries (file gone or no access). */

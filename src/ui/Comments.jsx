@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Heart, ArrowBendUpLeft, CaretDown, CaretUp, Trash, PaperPlaneRight, X, Gif, Flag, Gavel, Prohibit } from '@phosphor-icons/react';
 import { posts } from '../index.js';
-import { Avatar, Rich, ago, useImages } from './shared.jsx';
+import { Avatar, Rich, ago, useImages, Portal } from './shared.jsx';
 import { ask } from './dialog.jsx';
 import MentionInput from './MentionInput.jsx';
 import { ErrorState } from './errors.jsx';
@@ -107,8 +107,8 @@ export default function Comments({ postId, postAuthorId, me, go, notify, fail, o
       <MentionInput inputRef={field} name="fiiyou-comment" aria-label="Comment" autoComplete="off" enterKeyHint="send" data-lpignore="true" data-1p-ignore="true" data-form-type="other" value={text} maxLength={500} placeholder="Write a comment… use @ to mention" onChange={(e) => setText(e.target.value)} />
       <button className="primary sm sendbtn" aria-label="Send comment" title="Send comment" disabled={busy || (!text.trim() && !gif)} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}><PaperPlaneRight size={16} weight="bold" aria-hidden="true" /></button>
     </form>
-    {mod && <DeleteContentModal target={mod} notify={notify} onClose={() => setMod(null)} onDone={async () => { const g = mod.gone; setMod(null); if (reply?.id === mod.id) setReply(null); await load(); onDelta?.(-g); }} />}
-    {rs && <RestrictModal target={rs} preset={['comments']} notify={notify} onClose={() => setRs(null)} onDone={() => setRs(null)} />}
+    {mod && <Portal><DeleteContentModal target={mod} notify={notify} onClose={() => setMod(null)} onDone={async () => { const g = mod.gone; setMod(null); if (reply?.id === mod.id) setReply(null); await load(); onDelta?.(-g); }} /></Portal>}
+    {rs && <Portal><RestrictModal target={rs} preset={['comments']} notify={notify} onClose={() => setRs(null)} onDone={() => setRs(null)} /></Portal>}
     {gifOpen && <GifPicker onPick={(g) => { setGif(g); setGifOpen(false); requestAnimationFrame(() => field.current?.focus()); }} onClose={() => setGifOpen(false)} />}
   </div>);
 }

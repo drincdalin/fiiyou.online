@@ -1,0 +1,213 @@
+/* ======================================================================
+   postUi.css: the post card and everything that opens from it.
+
+   Loads after motion.css, so it only has to be right. Same rules as the rest of the app chrome:
+   hairlines instead of heavy outlines, one quiet surface per thing, one clear action per area,
+   no hover lift. Colours come from the theme tokens, so every theme still works.
+
+   The menu, the photo viewer, the report form and the share sheet are drawn on <body> (Portal in
+   shared.jsx), not inside the card, so these rules never depend on being inside .post.
+   ====================================================================== */
+
+/* ---------- the card ---------- */
+html body .post.post.post {
+  padding: 18px 20px; gap: 14px; border-radius: 20px;
+  background: var(--g1); border: 1px solid var(--app-hairline);
+  box-shadow: none !important; overflow: visible;
+}
+html body .post.post.post:hover { border-color: var(--app-hairline-strong); transform: none; box-shadow: none !important; }
+@media (max-width: 700px) { html body .post.post.post { padding: 14px 16px 12px; gap: 12px; border-radius: 18px; } }
+
+/* header: who + the menu button */
+html body .post.post.post header { align-items: center; gap: 10px; }
+html body .post.post.post .who { gap: 12px; min-width: 0; text-decoration: none; color: inherit; }
+html body .post.post.post .who > span:not(.av) { min-width: 0; gap: 1px; }
+html body .post.post.post .who b { font-size: var(--fs-base); font-weight: 650; line-height: 1.25; letter-spacing: -.005em; }
+html body .post.post.post .who small { font-size: var(--fs-sm); color: var(--muted); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html body .post.post.post .who:hover b, html body .post.post.post .who:focus-visible b { text-decoration: underline; text-underline-offset: 3px; }
+html body .post.post.post .pmenuwrap { margin-right: -8px; }
+html body .post.post.post .pmore {
+  width: 36px; height: 36px; min-height: 0; padding: 0; display: grid; place-items: center;
+  border: 0; border-radius: 50%; background: transparent; color: var(--muted); box-shadow: none;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+html body .post.post.post .pmore:hover, html body .post.post.post .pmore[aria-expanded="true"] { background: var(--g2); color: var(--ink); }
+@media (pointer: coarse) { html body .post.post.post .pmore { width: 40px; height: 40px; } }
+
+/* text */
+html body .post.post.post .ptext { gap: 6px; }
+html body .post.post.post .pre { font-size: var(--fs-lg); line-height: var(--lh-body); letter-spacing: -.003em; }
+html body .post.post.post h2.ptl { font-size: var(--fs-xl); font-weight: 700; line-height: var(--lh-snug); letter-spacing: -.01em; }
+html body .post.post.post .evmeta { background: var(--g2); border: 0; font-size: var(--fs-sm); font-weight: 600; padding: 4px 12px; }
+html body .post.post.post .chipline { font-size: var(--fs-sm); }
+html body .post.post.post .pmorebtn { font-size: var(--fs-md); }
+
+/* photos: soft corners, a hairline ring instead of a border */
+html body .post.post.post .pimg { border: 0; border-radius: 14px; }
+html body .post.post.post .pimg::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent); pointer-events: none; }
+html body .post.post.post .pslides { border-radius: 14px; }
+html body .post.post.post .pimgs .pimg { border-radius: 0; }
+html body .post.post.post .pimgs .pimg::after { display: none; }
+html body .post.post.post .pimgs { border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent); }
+html body .post.post.post .pcount { top: 10px; right: 10px; padding: 3px 9px; border-radius: 99px; font-size: var(--fs-xs); font-weight: 650; background: rgba(0, 0, 0, .55); color: #fff; border: 0; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+
+/* footer: quiet actions, no boxes. The heart turns red when you like, nothing else changes shape. */
+html body .post.post.post footer { gap: 2px; margin: 0 -10px -4px; padding: 0; }
+html body .post.post.post footer button.like, html body .post.post.post footer button.ghost {
+  height: 38px; min-width: 0; padding: 0 12px; gap: 7px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--muted); box-shadow: none;
+  font-size: var(--fs-md); font-weight: 600;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+html body .post.post.post footer button.like:hover, html body .post.post.post footer button.ghost:hover, html body .post.post.post footer button.ghost[aria-expanded="true"] { background: var(--g2); color: var(--ink); filter: none; }
+html body .post.post.post footer button.like.on { background: color-mix(in srgb, var(--red-fg) 12%, transparent); color: var(--red-fg); border: 0; }
+html body .post.post.post footer button.like.on svg { color: var(--red-fg); }
+html body .post.post.post footer button.like.on:hover { background: color-mix(in srgb, var(--red-fg) 18%, transparent); color: var(--red-fg); filter: none; }
+html body .post.post.post footer button.pshare { margin-left: auto; padding: 0 12px; }
+html body .post.post.post footer svg { width: 19px; height: 19px; }
+@media (pointer: coarse) { html body .post.post.post footer button.like, html body .post.post.post footer button.ghost { height: 42px; } }
+
+/* editing a post in place */
+html body .post.post.post .editbox { gap: 10px; }
+html body .post.post.post .editbox :is(textarea, input) {
+  width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 14px; border: 1px solid transparent;
+  background: var(--g2); color: var(--ink); font-size: var(--fs-lg); line-height: var(--lh-body); box-shadow: none;
+}
+html body .post.post.post .editbox :is(textarea, input):focus { border-color: var(--accent-fg); outline: 0; box-shadow: 0 0 0 3px var(--ring); }
+html body .post.post.post .editbox textarea { min-height: 104px; resize: vertical; }
+html body .post.post.post .editbox .hint { color: var(--muted); font-size: var(--fs-xs); }
+html body .post.post.post .editbox .acts { gap: 8px; align-items: center; }
+html body .post.post.post .editbox .acts .primary { height: 40px; padding: 0 20px; border-radius: 999px; }
+html body .post.post.post .editbox .acts .ghost { height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); box-shadow: none; }
+html body .post.post.post .editbox .acts .ghost:hover { background: var(--g2); color: var(--ink); }
+
+/* comments under the post */
+html body .post.post.post .comments { border-top: 1px solid var(--app-hairline); padding-top: 16px; margin-top: 2px; gap: 12px; }
+
+/* ---------- the post menu (a popover on desktop, a bottom sheet on phones) ---------- */
+html body .pmenuback { position: fixed; inset: 0; z-index: 1000; background: transparent; }
+html body .pmenu {
+  position: fixed; z-index: 1001; top: var(--mt, 64px); right: var(--mr, 16px); left: auto; bottom: auto;
+  width: 224px; min-width: 0; box-sizing: border-box; padding: 6px; display: flex; flex-direction: column; gap: 2px;
+  background: var(--g1); border: 1px solid var(--app-hairline-strong); border-radius: 16px; box-shadow: var(--elev-3);
+  transform-origin: top right;
+}
+html body .pmenu button {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 12px; box-sizing: border-box;
+  border: 0; border-radius: 10px; background: transparent; color: var(--ink); box-shadow: none;
+  font-size: var(--fs-base); font-weight: 600; text-align: left; cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+html body .pmenu button svg { flex: none; color: var(--muted); }
+html body .pmenu button:hover, html body .pmenu button:focus-visible { background: var(--g2); outline: 0; }
+html body .pmenu button:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-fg); }
+html body .pmenu button.danger, html body .pmenu button.danger svg { color: var(--red-fg); }
+html body .pmenu button.danger:hover { background: color-mix(in srgb, var(--red-fg) 12%, transparent); }
+html body .pmenu button.danger:not(:first-child) { margin-top: 7px; position: relative; }
+html body .pmenu button.danger:not(:first-child)::before { content: ""; position: absolute; left: 4px; right: 4px; top: -4px; height: 1px; background: var(--app-hairline); }
+@media (prefers-reduced-motion: no-preference) {
+  html body .pmenu { animation: pm-pop 160ms var(--ease-out); }
+  html body .pmenuback { animation: m-fade var(--dur-2) var(--ease-out); }
+  @keyframes pm-pop { from { opacity: 0; transform: scale(.96) translateY(-4px); } }
+  @keyframes pm-up { from { transform: translateY(100%); } }
+}
+@media (max-width: 700px) {
+  html body .pmenuback { background: color-mix(in srgb, var(--shade) 50%, transparent); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+  html body .pmenu {
+    top: auto; right: 0; left: 0; bottom: 0; width: auto; padding: 22px 12px calc(12px + var(--sab, 0px));
+    border-width: 1px 0 0; border-radius: 24px 24px 0 0; transform-origin: bottom center; gap: 4px;
+  }
+  html body .pmenu::before { content: ""; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 4px; background: var(--g4); }
+  html body .pmenu button { min-height: 54px; padding: 0 14px; border-radius: 14px; font-size: var(--fs-lg); }
+  @media (prefers-reduced-motion: no-preference) { html body .pmenu { animation: pm-up 260ms var(--ease-out); } }
+}
+
+/* right-click menu on desktop */
+html body .pctx { border: 1px solid var(--app-hairline-strong); border-radius: 14px; background: var(--g1); box-shadow: var(--elev-3); padding: 6px; }
+html body .pctx button { min-height: 40px; border-radius: 9px; font-weight: 600; }
+html body .pctx button:hover, html body .pctx button:focus-visible { background: var(--g2); outline: 0; }
+
+/* ---------- photo viewer: dark, photo first, controls float ---------- */
+html body .lb {
+  z-index: 100; padding: 0; background: rgba(6, 6, 8, .94); color: #f4f4f5;
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+}
+html body .lbin { width: min(1100px, 100%); max-height: 100dvh; padding: 16px 16px calc(14px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; gap: 12px; align-content: center; }
+html body .lbimg { border: 0; border-radius: 16px; background: transparent; }
+html body .lbimg img { max-height: calc(100dvh - 170px); border-radius: 16px; }
+html body .lb .lbx.lbx.lbx, html body .lb .arrow.arrow {
+  display: grid; place-items: center; border: 0; border-radius: 50%; padding: 0;
+  background: rgba(255, 255, 255, .12); color: #fff; box-shadow: none;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+html body .lb .lbx.lbx.lbx:hover, html body .lb .arrow.arrow:hover { background: rgba(255, 255, 255, .22); border: 0; }
+html body .lb .lbx.lbx.lbx { position: fixed; top: calc(12px + env(safe-area-inset-top, 0px)); right: 12px; width: 42px; height: 42px; z-index: 3; }
+html body .lb .arrow.arrow { width: 46px; height: 46px; }
+html body .lbfoot { background: transparent; border: 0; border-radius: 0; padding: 0 4px; gap: 8px; color: #f4f4f5; }
+html body .lbcap { margin: 0; font-size: var(--fs-base); line-height: var(--lh-body); color: rgba(255, 255, 255, .88); }
+html body .lbmore { color: #fff; opacity: .7; font-weight: 600; margin: 0; }
+html body .lbbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+html body .lbbar small { color: rgba(255, 255, 255, .6); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+html body .lb .lbbar .like.like {
+  height: 40px; min-width: 0; padding: 0 16px; border: 0; border-radius: 999px; gap: 8px;
+  background: rgba(255, 255, 255, .12); color: #fff; box-shadow: none; font-weight: 600;
+}
+html body .lb .lbbar .like.like:hover { background: rgba(255, 255, 255, .2); filter: none; }
+html body .lb .lbbar .like.like.on { background: color-mix(in srgb, var(--red-fg) 22%, transparent); color: #ff8a90; }
+html body .lbthumbs button { width: 48px; height: 48px; border-radius: 10px; border: 2px solid transparent; background: rgba(255, 255, 255, .1); opacity: .5; }
+html body .lbthumbs button.on { opacity: 1; border-color: #fff; }
+html body .lbbad .imgbad { color: rgba(255, 255, 255, .7); }
+@media (max-width: 640px) {
+  html body .lbin { padding: 10px 0 calc(12px + env(safe-area-inset-bottom, 0px)); }
+  html body .lbfoot { padding: 0 16px; }
+  html body .lbimg, html body .lbimg img { border-radius: 0; }
+  html body .lbimg img { max-height: calc(100dvh - 150px); }
+}
+
+/* ---------- sheets and forms that open from a post (report, delete, restrict...) ---------- */
+html body .modal { background: color-mix(in srgb, var(--shade) 58%, transparent); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
+html body .modal .panel.mform, html body .modal form.mform {
+  width: min(420px, 100%); box-sizing: border-box; padding: 24px; gap: 14px; border-radius: 22px;
+  border: 1px solid var(--app-hairline-strong); background: var(--g1); box-shadow: var(--elev-3);
+}
+html body .modal .mform h3 { font-size: var(--fs-xl); font-weight: 700; letter-spacing: -.01em; }
+html body .modal .mform > p { margin: -6px 0 0; font-size: var(--fs-md); line-height: var(--lh-body); color: var(--muted); max-width: none; }
+html body .modal .mform :is(textarea, select, input:not([type=checkbox]):not([type=radio])) {
+  width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 14px; border: 1px solid transparent;
+  background: var(--g2); color: var(--ink); font-size: var(--fs-lg); line-height: var(--lh-body); box-shadow: none;
+}
+html body .modal .mform textarea { min-height: 112px; resize: none; }
+html body .modal .mform :is(textarea, select, input):focus { border-color: var(--accent-fg); outline: 0; box-shadow: 0 0 0 3px var(--ring); }
+/* two buttons: the main one full width, the way out underneath it */
+html body .modal .mform .acts:has(> :nth-child(2):last-child) { display: grid; grid-template-columns: 1fr; gap: 4px; margin-top: 4px; }
+html body .modal .mform .acts:has(> :nth-child(2):last-child) > .primary { min-height: 50px; border-radius: 14px; font-size: var(--fs-lg); font-weight: 650; }
+html body .modal .mform .acts:has(> :nth-child(2):last-child) > .ghost { min-height: 46px; border: 0; background: transparent; color: var(--muted); box-shadow: none; font-weight: 600; }
+html body .modal .mform .acts:has(> :nth-child(2):last-child) > .ghost:hover { background: var(--g2); color: var(--ink); }
+@media (max-width: 700px) {
+  html body .modal .panel.mform, html body .modal form.mform {
+    width: 100%; padding: 26px 20px calc(18px + var(--sab, 0px)); border-width: 1px 0 0; border-radius: 24px 24px 0 0; position: relative;
+  }
+  html body .modal .mform::before { content: ""; position: absolute; top: 9px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 4px; background: var(--g4); }
+}
+
+/* ---------- opening a post: one surface, a quiet way back ---------- */
+html body .postpage { max-width: 680px; gap: 6px; margin-top: 8px; }
+html body .postpage .phead { justify-content: flex-start; margin: 0 0 2px -8px; }
+html body .postpage .pback.pback {
+  display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px 0 10px; box-sizing: border-box;
+  border: 0; border-radius: 999px; background: transparent; box-shadow: none; color: var(--muted);
+  font: inherit; font-size: var(--fs-base); font-weight: 600; cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+html body .postpage .pback.pback:hover, html body .postpage .pback.pback:focus-visible { background: var(--g2); color: var(--ink); }
+html body .postpage .pback.pback:focus-visible { outline: 2px solid var(--accent-fg); outline-offset: 2px; }
+html body .postpage .post.post.post { padding: 22px 24px; gap: 16px; border-radius: 22px; }
+html body .postpage .post.post.post .pre { font-size: 1.0625rem; line-height: 1.6; }
+html body .postpage .post.post.post h2.ptl { font-size: var(--fs-2xl); }
+html body .postpage .post.post.post .pimg { border-radius: 16px; }
+html body .postpage .post.post.post .who b { font-size: var(--fs-lg); }
+@media (max-width: 700px) {
+  html body .postpage { padding: 0 12px; }
+  html body .postpage .post.post.post { padding: 16px 16px 12px; border-radius: 20px; }
+}

@@ -4,7 +4,7 @@ import PostShareModal from './PostShare.jsx';
 import { SHARE_ORIGIN } from './storyImage.js';
 import { posts, safety } from '../index.js';
 import { friendlyError } from './errors.jsx';
-import { Avatar, ago, Rich, useImages, FadeImg, fullDate, reducedMotion, useBackToClose, useDialog, useTouchScreen, fmtCount } from './shared.jsx';
+import { Avatar, ago, Rich, useImages, FadeImg, fullDate, reducedMotion, useBackToClose, useDialog, useTouchScreen, fmtCount, Portal } from './shared.jsx';
 import { ask } from './dialog.jsx';
 import Comments from './Comments.jsx';
 import MentionInput from './MentionInput.jsx';
@@ -181,12 +181,20 @@ function PostContextMenu({ x, y, liked, onLike, onCopy, onOpen, onClose }) {
 
 export function PostCard({ p, me, img, go, onChange, onDelete, notify, expanded = false }) {
   const [edit, setEdit] = useState(false); const [body, setBody] = useState(p.body); const [title, setTitle] = useState(p.title || '');
-  const [open, setOpen] = useState(false); const [zoom, setZoom] = useState(false); const [rep, setRep] = useState(false); const [repC, setRepC] = useState(null); const [shr, setShr] = useState(false); const [menu, setMenu] = useState(false); const [zi, setZi] = useState(0); const touch = useTouchScreen(); const tapT = useRef(0); const cardTap = useRef({ t: 0, x: 0, y: 0 }); const [burst, setBurst] = useState(0); const [ctx, setCtx] = useState(null); const [pop, setPop] = useState(false); const [full, setFull] = useState(expanded); const moreBtn = useRef(null); const menuBox = useRef(null);
+  const [open, setOpen] = useState(expanded); const [zoom, setZoom] = useState(false); const [rep, setRep] = useState(false); const [repC, setRepC] = useState(null); const [shr, setShr] = useState(false); const [menu, setMenu] = useState(false); const [zi, setZi] = useState(0); const touch = useTouchScreen(); const tapT = useRef(0); const cardTap = useRef({ t: 0, x: 0, y: 0 }); const [burst, setBurst] = useState(0); const [ctx, setCtx] = useState(null); const [pop, setPop] = useState(false); const [menuPos, setMenuPos] = useState(null); const [full, setFull] = useState(expanded); const moreBtn = useRef(null); const menuBox = useRef(null);
   useEffect(() => {   // the post menu: Esc closes it and hands focus back, arrows move between items, the first item is focused on open
-    if (!menu) return undefined; const items = () => [...(menuBox.current?.querySelectorAll('[role="menuitem"]') || [])]; requestAnimationFrame(() => items()[0]?.focus());
+    if (!menu) return undefined; const items = () => [...(menuBox.current?.querySelectorAll('[role="menuitem"]') || [])]; requestAnimationFrame(() => items()[0]?.focus({ preventScroll: true }));
+    const wide = () => window.matchMedia('(min-width: 701px)').matches; const away = () => { if (wide()) setMenu(false); };   // the desktop popover is pinned to the button, so it closes when the page moves under it
     const k = (e) => { if (e.key === 'Escape') { e.preventDefault(); setMenu(false); moreBtn.current?.focus(); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { const l = items(); if (!l.length) return; e.preventDefault(); const at = l.indexOf(document.activeElement); l[(at + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length].focus(); } };
-    addEventListener('keydown', k); return () => removeEventListener('keydown', k);
+    addEventListener('keydown', k); addEventListener('scroll', away, true); addEventListener('resize', away);
+    return () => { removeEventListener('keydown', k); removeEventListener('scroll', away, true); removeEventListener('resize', away); };
   }, [menu]);
+  const openMenu = () => {   // desktop: the popover opens under the button (or above it when there is no room); phones draw a bottom sheet and ignore these numbers
+    if (menu) { setMenu(false); return; }
+    const r = moreBtn.current?.getBoundingClientRect(); const h = 3 * 46 + 16;
+    if (r) setMenuPos({ '--mr': `${Math.max(12, window.innerWidth - r.right)}px`, '--mt': `${r.bottom + 8 + h > window.innerHeight - 8 ? Math.max(8, r.top - 8 - h) : r.bottom + 8}px` });
+    setMenu(true);
+  };
   const extra = p.extra_images || []; const xi = useImages(extra); const own = p.author_id === me.id; const fail = (e) => notify(spamMessage(e) || e.message || 'Something went wrong', 'err');
   const like = async () => { const on = !p.liked; if (on) { setPop(true); setTimeout(() => setPop(false), 600); } onChange({ ...p, liked: on, like_count: p.like_count + (on ? 1 : -1) }); try { await posts.setLike(p.id, on); } catch (e) { onChange(p); fail(e); } };
   const likeNow = () => { like(); if (!p.liked) setBurst((b) => b + 1); };   // toggles; the heart only flies when the post becomes liked
@@ -204,18 +212,19 @@ export function PostCard({ p, me, img, go, onChange, onDelete, notify, expanded 
   const src = img[p.image_path]; const longText = (p.body || '').length > 360 || (p.body || '').split('\n').length > 7;
   return (<article data-pid={p.id} className={`post${p.author_official ? ' official' : ''}`}
     onClick={touch ? (e) => {   // double-tap on the card itself (photos have their own handler above); done by timing because phones do not all send a double-click event
-      if (e.target.closest('a, button, input, textarea, select, .pimgs, .pimg, .pmenu')) return;
+      if (!e.currentTarget.contains(e.target) || e.target.closest('a, button, input, textarea, select, .pimgs, .pimg, .pmenu')) return;
       const now = Date.now(); const l = cardTap.current;
       if (now - l.t < 320 && Math.hypot(e.clientX - l.x, e.clientY - l.y) < 40) { cardTap.current = { t: 0, x: 0, y: 0 }; likeNow(); } else cardTap.current = { t: now, x: e.clientX, y: e.clientY };
     } : undefined}
-    onContextMenu={touch ? undefined : (e) => { if (e.target.closest('a, input, textarea, select') || window.getSelection()?.toString()) return; e.preventDefault(); setCtx({ x: e.clientX, y: e.clientY }); }}>
+    onContextMenu={touch ? undefined : (e) => { if (!e.currentTarget.contains(e.target) || e.target.closest('a, input, textarea, select') || window.getSelection()?.toString()) return; e.preventDefault(); setCtx({ x: e.clientX, y: e.clientY }); }}>
     <header><ProfileLink username={p.author_username} className="who"><Avatar src={img[p.author_avatar_path]} />
       <span><b>{p.author_display_name}{p.author_official && <Verified />}</b><small>@{p.author_username} · <time dateTime={p.created_at} title={fullDate(p.created_at)}>{ago(p.created_at)}</time>{p.edited_at && ' · edited'}</small></span></ProfileLink>
-      {!edit && <div className="pmenuwrap"><button ref={moreBtn} className="ghost pmore" onClick={() => setMenu(!menu)} aria-label="More options" aria-haspopup="menu" aria-expanded={menu}><DotsThree size={24} weight="bold" aria-hidden="true" /></button>
-        {menu && <><div className="pmenuback" onClick={() => setMenu(false)} /><div className="pmenu" role="menu" ref={menuBox}>
-          {own ? <><button role="menuitem" onClick={() => { setMenu(false); setEdit(true); }}><PencilSimple size={18} weight="bold" aria-hidden="true" />Edit</button>
-            <button role="menuitem" className="danger" onClick={() => { setMenu(false); del(); }}><Trash size={18} weight="bold" aria-hidden="true" />Delete</button></>
-            : <button role="menuitem" onClick={() => { setMenu(false); setRep(true); }}><Flag size={18} weight="bold" aria-hidden="true" />Report</button>}</div></>}</div>}</header>
+      {!edit && <div className="pmenuwrap"><button ref={moreBtn} className="ghost pmore" onClick={openMenu} aria-label="More options" aria-haspopup="menu" aria-expanded={menu}><DotsThree size={22} weight="bold" aria-hidden="true" /></button></div>}</header>
+    {menu && <Portal><div className="pmenuback" onClick={() => setMenu(false)} /><div className="pmenu" role="menu" aria-label="Post options" ref={menuBox} style={menuPos || undefined}>
+      <button role="menuitem" onClick={() => { setMenu(false); copyLink(); }}><LinkIcon size={19} weight="bold" aria-hidden="true" />Copy link</button>
+      {own ? <><button role="menuitem" onClick={() => { setMenu(false); setEdit(true); }}><PencilSimple size={19} weight="bold" aria-hidden="true" />Edit post</button>
+        <button role="menuitem" className="danger" onClick={() => { setMenu(false); del(); }}><Trash size={19} weight="bold" aria-hidden="true" />Delete post</button></>
+        : <button role="menuitem" className="danger" onClick={() => { setMenu(false); setRep(true); }}><Flag size={19} weight="bold" aria-hidden="true" />Report post</button>}</div></Portal>}
     <div className={`pmain${p.image_path && src ? ' has' : ''}`}>
       {p.image_path && (extra.length ? <PostImages srcs={[src, ...extra.map((x) => xi[x])]} onOpen={imgTap} />
         : src === undefined ? <div className="pimg pimgph" aria-hidden="true" />   // still fetching the link
@@ -241,11 +250,11 @@ export function PostCard({ p, me, img, go, onChange, onDelete, notify, expanded 
       {p.visibility !== 'friends' && <button className="ghost sm pshare" onClick={() => setShr(true)} aria-label="Share"><ShareNetwork size={16} weight="bold" aria-hidden="true" /><span className="lbl">Share</span></button>}</footer>
     {open && <Comments postId={p.id} postAuthorId={p.author_id} me={me} go={go} notify={notify} fail={fail} onTag={(t) => go('tag', t)} onReport={setRepC}
       onDelta={(d) => onChange({ ...p, comment_count: Math.max(0, p.comment_count + d) })} />}
-    {zoom && <Lightbox items={[{ id: p.id, src, caption: p.body, likes: p.like_count, liked: p.liked }, ...extra.map((x) => ({ id: `${p.id}:${x}`, src: xi[x], caption: p.body, likes: p.like_count, liked: p.liked }))]} index={zi} onClose={() => setZoom(false)} onIndex={setZi} onLike={() => like()} />}
-    {rep && <ReportModal target={{ type: 'post', id: p.id }} onClose={() => setRep(false)} notify={notify} />}
-    {repC && <ReportModal target={{ type: 'post_comment', id: repC }} onClose={() => setRepC(null)} notify={notify} />}
-    {ctx && <PostContextMenu x={ctx.x} y={ctx.y} liked={!!p.liked} onLike={likeNow} onCopy={copyLink} onOpen={() => go('post', p.id)} onClose={() => setCtx(null)} />}
-    {shr && <PostShareModal p={p} img={img} photos={[p.image_path, ...(p.extra_images || [])]} onClose={() => setShr(false)} notify={notify} />}
+    {zoom && <Portal><Lightbox items={[{ id: p.id, src, caption: p.body, likes: p.like_count, liked: p.liked }, ...extra.map((x) => ({ id: `${p.id}:${x}`, src: xi[x], caption: p.body, likes: p.like_count, liked: p.liked }))]} index={zi} onClose={() => setZoom(false)} onIndex={setZi} onLike={() => like()} /></Portal>}
+    {rep && <Portal><ReportModal target={{ type: 'post', id: p.id }} onClose={() => setRep(false)} notify={notify} /></Portal>}
+    {repC && <Portal><ReportModal target={{ type: 'post_comment', id: repC }} onClose={() => setRepC(null)} notify={notify} /></Portal>}
+    {ctx && <Portal><PostContextMenu x={ctx.x} y={ctx.y} liked={!!p.liked} onLike={likeNow} onCopy={copyLink} onOpen={() => go('post', p.id)} onClose={() => setCtx(null)} /></Portal>}
+    {shr && <Portal><PostShareModal p={p} img={img} photos={[p.image_path, ...(p.extra_images || [])]} onClose={() => setShr(false)} notify={notify} /></Portal>}
   </article>);
 }
 

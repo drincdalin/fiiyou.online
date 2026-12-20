@@ -14,7 +14,7 @@ import GifPicker from './GifPicker.jsx';
 import { MessageMenu, MessageEditor, MessageSheet } from './MessageMenu.jsx';
 import { ask } from './dialog.jsx';
 import { ErrorState, friendlyError } from './errors.jsx';
-import { ArrowBendUpLeft, ArrowDown, CalendarBlank, ChatsCircle, Crosshair, Gif, Heart, MagnifyingGlass, MapPin, PaperPlaneRight, Plus, CheckCircle, PushPin, UsersThree, X } from '@phosphor-icons/react';
+import { ArrowBendUpLeft, ArrowDown, ArrowLeft, CalendarBlank, ChatsCircle, Crosshair, Gif, Heart, MagnifyingGlass, MapPin, PaperPlaneRight, Plus, CheckCircle, PushPin, UsersThree, X } from '@phosphor-icons/react';
 import './more.css';
 import LocalityPicker from './LocalityPicker.jsx';
 import { ProfileLink } from './router.jsx';
@@ -82,9 +82,9 @@ export function PostView({ id, me, go, notify }) {
   const img = useImages(p ? [p.image_path, p.author_avatar_path] : []);
   if (err) return <ErrorState error={err} onRetry={fetchPost} title="Could not load this post" />;
   if (p === undefined) return <div className="plain view"><Skeleton n={1} /></div>;
-  return (<div className="plain view"><div className="phead"><button className="ghost sm" onClick={() => (history.length > 1 ? history.back() : go('home'))}>‹ Back</button></div>
+  return (<div className="plain view postpage"><div className="phead"><button type="button" className="pback" onClick={() => (history.length > 1 ? history.back() : go('home'))}><ArrowLeft size={18} weight="bold" aria-hidden="true" />Back</button></div>
     {p ? <PostCard p={p} me={me} img={img} go={go} onChange={setP} onDelete={() => go('home')} notify={notify} expanded />
-      : <p className="empty">This post is not available. It may have been deleted, or it is only visible to friends.</p>}</div>);
+      : <div className="empty emptyx"><p>This post is not available. It may have been deleted, or it is only visible to friends.</p></div>}</div>);
 }
 
 /* ---------------- Home ---------------- */
