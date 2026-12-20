@@ -278,3 +278,7 @@ button:focus-visible, a:focus-visible, [role="tab"]:focus-visible, select:focus-
 
 /* initial letter shown when a profile picture is missing or failed to load */
 .av .avl { width: 100%; height: 100%; display: grid; place-items: center; font-weight: 800; line-height: 1; color: var(--ink); background: var(--g3); user-select: none; }
+
+/* Settings groups: .panel's own padding was beating .sgroup's (same specificity, loaded later), so every row sat inside an extra 22px frame of empty space. */
+.panel.sgroup.sgroup:not(.page *) { padding: 0; }   /* doubled class: fintech.css has an equally specific padding rule that loads after this file */
+@media (max-width: 480px) { .srow { align-items: flex-start; } .srow > button { margin-left: calc(var(--s-10, 40px) + var(--s-3, 12px)); } }

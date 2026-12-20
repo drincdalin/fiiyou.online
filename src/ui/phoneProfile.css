@@ -117,3 +117,26 @@
 /* The phone container follows the visible screen (dvh), not the tallest possible one (vh): with
    the address bar showing, 100vh is taller than what you can see and leaves a gap under the page. */
 .page.phoneview { min-height: calc(100vh - var(--nav-h)); min-height: calc(100dvh - var(--nav-h)); }
+
+/* ======================================================================
+   POLISH (phone): the header and the owner's buttons
+   ====================================================================== */
+
+/* The avatar is a square. It used to stretch to the height of the three rows beside it, which made a tall,
+   cropped rectangle (and a different shape for every name length). */
+.page.phoneview .sidehead > .avatar { aspect-ratio: 1; height: auto; align-self: start; }
+
+/* The owner's three buttons took three full-width rows (~150px). Now: the main action on its own row, the
+   two quiet ones side by side under it. Same buttons, same order, same sizes for touch. */
+.page.phoneview .acw.own { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: max(calc(var(--step) * .75), 8px); }
+.page.phoneview .acw.own > .primary { grid-column: 1 / -1; }
+.page.phoneview .acw.own > button { min-width: 0; padding-inline: 8px; overflow: hidden; text-overflow: ellipsis; }
+/* A third quiet button (visitors with more actions, or a future one) wraps onto its own full row instead of squeezing. */
+.page.phoneview .acw.own > button:nth-child(n+4) { grid-column: 1 / -1; }
+
+/* Nothing on a phone may push the page sideways: long names, links, URLs and bios wrap. */
+.page.phoneview { overflow-x: clip; }
+.page.phoneview :is(h1, h2, .headline, .pre, .card p, .card a) { overflow-wrap: anywhere; }
+
+/* The page never ends under the nav island or the music disc: the nav floats over it, so the page leaves room. */
+.page.phoneview { padding-bottom: calc(var(--nav-h, 72px) + 28px); }   /* --nav-h already includes the safe area */

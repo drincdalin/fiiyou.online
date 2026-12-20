@@ -291,16 +291,26 @@ export function MusicPlayerProvider({ children }) {
   }, [ctl, clock]);
 
   // Where the real YouTube player sits. It is never moved in the DOM (that would reload it); only its box changes.
-  const mode = expanded && videoOpen && slotEl ? 'cover' : (CFG.parkPlayerWhenHidden ? 'parked' : 'dock');
+  const mode = expanded && videoOpen && slotEl && current ? 'cover' : (CFG.parkPlayerWhenHidden ? 'parked' : 'dock');
   useLayoutEffect(() => {
     const st = stageRef.current; if (!st) return;
-    const clear = () => ['left', 'top', 'width', 'height', 'border-radius'].forEach((p) => st.style.removeProperty(p));
+    const clear = () => { ['left', 'top', 'width', 'height', 'border-radius'].forEach((p) => st.style.removeProperty(p)); st.removeAttribute('data-placed'); };
     st.inert = mode === 'parked';
     if (mode !== 'cover' || !slotEl) { clear(); return; }
     const radius = getComputedStyle(slotEl).borderRadius; let raf = 0;
-    const place = () => { const r = slotEl.getBoundingClientRect(); st.style.left = `${r.left}px`; st.style.top = `${r.top}px`; st.style.width = `${r.width}px`; st.style.height = `${r.height}px`; st.style.borderRadius = radius; raf = requestAnimationFrame(place); };
+    // The video follows its slot in the open player. If the slot is gone from the page (the sheet closed, was swapped, or has no size yet) the
+    // video must NOT keep the last box it had: it would stay pinned over the page (a huge video floating over a profile). So it is un-placed
+    // (the stylesheet parks anything that is "cover" but not placed) until the slot is real again.
+    const place = () => {
+      const r = slotEl.isConnected ? slotEl.getBoundingClientRect() : null;
+      if (!r || r.width < 8 || r.height < 8) clear();   // (clear also drops the old box, so the stylesheet's parking rule wins)
+      else { st.style.left = `${r.left}px`; st.style.top = `${r.top}px`; st.style.width = `${r.width}px`; st.style.height = `${r.height}px`; st.style.borderRadius = radius; st.setAttribute('data-placed', 'true'); }
+      raf = requestAnimationFrame(place);
+    };
     place(); return () => { cancelAnimationFrame(raf); clear(); };
   }, [mode, slotEl]);
+  // The sheet takes its video slot with it when it closes: forget the slot so nothing can stay pinned to a dead element.
+  useEffect(() => { if (!expanded && slotEl) setSlotEl(null); }, [expanded, slotEl]);
 
   const state = useMemo(() => ({ current, queue: q.queue, index: q.cursor, shuffle: q.shuffle, repeat: q.repeat, status, playing, busy, error, volume, muted, expanded, videoOpen, vinyl, hasTrack: !!current }),
     [current, q, status, playing, busy, error, volume, muted, expanded, videoOpen, vinyl]);

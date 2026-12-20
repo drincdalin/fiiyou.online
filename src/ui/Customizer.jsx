@@ -237,7 +237,7 @@ const CSS = `
   animation:enter var(--dur-3) var(--ease-out) both}
 .cz-prev iframe{display:block;width:390px;max-width:100%;height:100%;border:0;background:var(--cz-bg)}
 @media (min-width:1001px){body.cz-phone .page.editing{margin-right:790px}}
-@media (max-width:640px){
+@media (max-width:700px){
   .cz-prev{right:auto;left:0;bottom:min(70dvh,660px);width:auto;max-width:none;border-right:0;border-bottom:1px solid var(--cz-line2)}
   .cz-prev iframe{width:390px;max-width:100%;margin:0 auto}
 }
@@ -390,10 +390,18 @@ const CSS = `
   .cz-btn,.cz-input,.cz-select{min-height:46px}
   .cz-btn--sm{min-height:40px}
 }
-@media (max-width:640px){
-  .cz{top:auto;left:0;right:0;bottom:0;width:auto;max-width:none;height:min(70vh,660px);height:min(70dvh,660px);
-    border-left:0;border-top:1px solid var(--cz-line2);border-radius:20px 20px 0 0}
-  .cz-pill{right:12px;bottom:12px}
+@media (max-width:700px){
+  /* a bottom sheet that leaves the top of the page visible, so every colour / layout change can be seen as it is made */
+  .cz{top:auto;left:0;right:0;bottom:0;width:auto;max-width:none;height:min(58vh,560px);height:min(58dvh,560px);
+    border-left:0;border-top:1px solid var(--cz-line2);border-radius:20px 20px 0 0;box-shadow:0 -14px 40px -12px color-mix(in srgb,var(--shade) 80%,transparent)}
+  .cz-head{position:relative;padding-top:20px}
+  .cz-head::before{content:"";position:absolute;left:50%;top:8px;width:40px;height:5px;margin-left:-20px;border-radius:9px;background:var(--cz-line2)}
+  .cz-body{padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}
+  .cz-foot{padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+  .cz-pill{right:12px;bottom:calc(var(--nav-h,72px) + 12px)}
+  /* the page can scroll far enough to bring the part being edited above the sheet */
+  body.cz-phone .page.editing{padding-bottom:min(60dvh,580px)}
+  .cz-colors .cz-color{padding:9px 8px}
 }
 @media (prefers-reduced-motion:reduce){
   .cz,.cz *,.cz-pill,.cz-pill *{animation:none!important;transition:none!important}
@@ -988,7 +996,7 @@ function Presets({ ctx }) {
   );
 }
 
-function BackgroundSection({ ctx, scope = 'desktop' }) {
+function BackgroundSection({ ctx, scope = 'desktop', defaultOpen }) {
   const phone = scope === 'phone';
   const { draft, setDraft, setTheme, th, run, busy, phoneTheme, setPhoneTheme, unsetPhoneTheme, phoneThemeOrig } = ctx;
   const bg = phone ? phoneTheme?.bg_image : draft.theme.bg_image;
@@ -1010,7 +1018,7 @@ function BackgroundSection({ ctx, scope = 'desktop' }) {
     else setTheme('bg_image', p);
   });
   return (
-    <Section title="Background" icon={ImageIcon} defaultOpen={phone}>
+    <Section title="Background" icon={ImageIcon} defaultOpen={defaultOpen ?? phone}>
       {!phone && <div className="cz-grid2">{groupKeys('Background').map((k) => <ThemeSelect key={k} k={k} th={th} setTheme={setTheme} />)}</div>}
       <Group label="Background image">
         {bg && (
@@ -1091,7 +1099,7 @@ function ThemeFileSection({ ctx }) {
  *  visitor sees it. The tiles are disabled while the saved profile loads, and the last good choice
  *  stays on screen when a save fails. */
 function PhoneLayoutSection({ ctx }) {
-  const { phoneTheme, setPhoneTheme, busy, layoutError } = ctx;
+  const { phoneTheme, setPhoneTheme, busy, layoutErr: layoutError } = ctx;   // (the context names it layoutErr: reading layoutError meant a failed layout save never showed)
   const loading = phoneTheme == null;              // the saved profile is still loading
   const current = layoutFromTheme(phoneTheme);     // no saved layout = Focused
   return (
@@ -1120,15 +1128,18 @@ function PhoneLayoutSection({ ctx }) {
   );
 }
 
-/** Phone theme: only the background image, base text size and layout may differ (the accent is shared). */
-function PhoneThemeTab({ ctx }) {
+/** Phone-only options: layout, a background image of its own and the base text size.
+ *  `shared` = the editor is on a real phone, where colours / shape / fonts follow below and apply everywhere. */
+function PhoneThemeTab({ ctx, shared = false }) {
   const { phoneTheme, setPhoneTheme, unsetPhoneTheme } = ctx;
   return (
     <>
-      <p className="cz-hint">These change how your profile looks on a phone only. Colors, fonts and shape stay the same everywhere.</p>
+      <p className="cz-hint">{shared
+        ? 'Layout, background image and text size apply on phones only. Everything from Themes down applies on every screen.'
+        : 'These change how your profile looks on a phone only. Colors, fonts and shape stay the same everywhere: switch to Desktop to change them.'}</p>
       <PhoneLayoutSection ctx={ctx} />
-      <BackgroundSection ctx={ctx} scope="phone" />
-      <Section title="Text size" icon={TextAa}>
+      <BackgroundSection ctx={ctx} scope="phone" defaultOpen={!shared} />
+      <Section title="Text size" icon={TextAa} defaultOpen={false}>
         <Select label="Base text size" value={phoneTheme?.font_size || ''}
           onChange={(e) => (e.target.value ? setPhoneTheme({ font_size: e.target.value }) : unsetPhoneTheme('font_size'))}>
           <option value="">Same as desktop</option>
@@ -1142,22 +1153,31 @@ function PhoneThemeTab({ ctx }) {
 
 /** How does it look — easiest controls first, most advanced last. */
 function ThemeTab({ ctx }) {
-  if (ctx.device === 'phone') return <PhoneThemeTab ctx={ctx} />;
+  const onPhone = ctx.narrow;                                        // the screen itself is a phone: no preview frame, so this tab has to offer everything
+  if (ctx.device === 'phone' && !onPhone) return <PhoneThemeTab ctx={ctx} />;
   const { draft, setDraft, th, setTheme, r, setRule } = ctx;
   return (
     <>
-      <Section title="Themes" icon={Sparkle} hint="One tap sets colors, shape and fonts. You can still change anything after.">
+      {onPhone && <PhoneThemeTab ctx={ctx} shared />}
+
+      <Section title="Themes" icon={Sparkle} defaultOpen={!onPhone} hint="One tap sets colors, shape and fonts. You can still change anything after.">
         <Presets ctx={ctx} />
       </Section>
 
-      <Section title="Colors" icon={Palette}>
+      <Section title="Colors" icon={Palette} defaultOpen>
         <div className="cz-colors">
           {COLOR_KEYS.map((k) => <ColorField key={k} label={colorLabel(k)} value={th[k]} onChange={(v) => setTheme(k, v)} />)}
         </div>
         <ContrastNotes th={th} onFix={(k, v) => setTheme(k, v)} />
       </Section>
 
-      <BackgroundSection ctx={ctx} />
+      {onPhone
+        ? (
+          <Section title="Background style" icon={ImageIcon} defaultOpen={false} hint="How a background image is drawn. The image itself is set under Background above.">
+            <div className="cz-grid2">{groupKeys('Background').map((k) => <ThemeSelect key={k} k={k} th={th} setTheme={setTheme} />)}</div>
+          </Section>
+        )
+        : <BackgroundSection ctx={ctx} />}
       <ThemeGroup name="Shape" icon={Shapes} ctx={ctx} intro={<ShapePreview r={r} />} />
       <ThemeGroup name="Surface" icon={Stack} ctx={ctx} />
       <ThemeGroup name="Type" icon={TextAa} ctx={ctx} />
@@ -1590,7 +1610,7 @@ export default function Customizer({ draft, setDraft, onClose, reload, sel, setS
           <h2 className="cz-title">Customize</h2>
           {dirty && <span className="cz-dirty">Unsaved changes</span>}
           <span className="cz-spacer" />
-          <IconButton icon={CaretDoubleRight} label="Hide panel" onClick={() => setCollapsed(true)} />
+          <IconButton icon={narrow ? CaretDown : CaretDoubleRight} label={narrow ? 'Hide panel to see your page' : 'Hide panel'} onClick={() => setCollapsed(true)} />
           <IconButton icon={X} label="Close" disabled={saving} onClick={requestCancel} />
         </header>
 

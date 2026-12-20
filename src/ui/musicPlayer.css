@@ -122,6 +122,7 @@ html.mp-lock, html.mp-lock body { overflow: hidden; overscroll-behavior: none; }
 .mp-info { min-width: 0; } .mp-title { margin: 0; font-size: 1.25rem; line-height: 1.2; font-weight: 850; letter-spacing: -.02em; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .mp-artist { margin: 2px 0 0; color: var(--mp-dim); font-size: 0.9375rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mp-note { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--rad-m, 12px); background: var(--g2); border: var(--bd) solid var(--g3); font-size: 0.875rem; font-weight: 650; line-height: 1.35; }
+.mp-note.err::before { content: none; }   /* ui-theme.css puts a warning sign before every .err; this note already has its own icon */
 .mp-note.err { background: var(--red); border-color: var(--edge); color: var(--on-red); } .mp-note span { flex: 1; min-width: 0; }
 .mp-note button { flex: none; background: none; border: 0; color: inherit; font-weight: 800; text-decoration: underline; cursor: pointer; padding: 4px; border-radius: 6px; }
 .mp-times { display: flex; justify-content: space-between; margin-top: 1px; font-size: 0.75rem; font-weight: 650; color: var(--mp-dim); font-variant-numeric: tabular-nums; }
@@ -167,7 +168,8 @@ html.mp-lock, html.mp-lock body { overflow: hidden; overscroll-behavior: none; }
 /* ---------- the real YouTube player: one box, never moved in the DOM (moving an iframe reloads it) ---------- */
 .mp-stage { position: fixed; z-index: 720; overflow: hidden; background: #000; }
 .mp-stage[data-live="false"] { display: none; }
-.mp-stage[data-mode="parked"] { left: -9999px; top: 0; width: 356px; height: 200px; pointer-events: none; }
+.mp-stage[data-mode="parked"], .mp-stage[data-mode="cover"]:not([data-placed]) { left: -9999px; top: 0; width: 356px; height: 200px; pointer-events: none; }   /* "cover" before / without a real slot is parked too: the video can never float over a page */
+.mp-stage[data-mode="cover"][data-placed] { border-radius: var(--rad-xl, 18px); }
 .mp-stage[data-mode="dock"] { right: 12px; bottom: 90px; width: 220px; height: 220px; border-radius: var(--rad-xl, 18px); border: var(--bd) solid var(--g3); box-shadow: var(--lift-lg); }
 .mp-stage-in { position: absolute; left: 50%; top: 50%; height: 100%; aspect-ratio: 16 / 9; transform: translate(-50%, -50%); }   /* 16:9 video centred in the box and cropped to it */
 .mp-stage-in iframe { display: block; width: 100%; height: 100%; border: 0; }
