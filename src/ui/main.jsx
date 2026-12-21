@@ -4,6 +4,7 @@ import App from './App.jsx';
 import { DialogHost, installDialogs } from './dialog.jsx';
 import { MusicPlayerProvider } from './musicPlayer.jsx';
 import MusicDock from './MusicDock.jsx';
+import Xmas from './Xmas.jsx';
 import { bootRouter } from './router.jsx';
 import { Boundary, OfflineBanner } from './errors.jsx';
 import { captureInvite } from '../lib/invite.js';
@@ -49,5 +50,6 @@ createRoot(document.getElementById('root')).render(
       <MusicDock />
     </MusicPlayerProvider>
     <DialogHost /><OfflineBanner />
+    <Xmas />
   </Boundary>,
 );

@@ -189,7 +189,7 @@ function CardView({ c, d, img, go, openPhoto, own, meName, notify, children, phC
         : d.topFriends;
       return list.length ? <div className="top">{list.map((f) => (
         <ProfileLink username={f.username} key={f.id} className="ghost">
-          {f.avatar_path && img[f.avatar_path] ? <img src={img[f.avatar_path]} alt="" /> : <i />}<span>{f.display_name}</span></ProfileLink>))}</div>
+          <span className="xmpfp">{f.avatar_path && img[f.avatar_path] ? <img src={img[f.avatar_path]} alt="" /> : <i />}</span><span>{f.display_name}</span></ProfileLink>))}</div>
         : <p className="muted">No top friends yet.</p>;
     },
     guestbook: () => <Guestbook profileId={d.profile.id} go={go} own={own} meName={meName} notify={notify} />,

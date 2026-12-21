@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { Article, LockKey, SlidersHorizontal, Trash, DeviceMobile, DownloadSimple } from '@phosphor-icons/react';
+import { Article, LockKey, SlidersHorizontal, Trash, DeviceMobile, DownloadSimple, Snowflake } from '@phosphor-icons/react';
 import { auth, safety } from '../index.js';
 import { useImages, Avatar } from './shared.jsx';
 import { ask, tell } from './dialog.jsx';
@@ -9,6 +9,8 @@ import { useInstallState, promptInstall, installGuideText } from './install.js';
 import { ChangePasswordModal } from './PasswordMeter.jsx';
 import { RowsSkeleton } from './states.jsx';
 import { useFeedAlgo } from './FeedTuner.jsx';
+import { useXmasChoice } from './Xmas.jsx';
+import { isXmas } from '../lib/season.js';
 const FeedTunerBuilder = lazy(() => import('./FeedTunerBuilder.jsx'));   // the tuner is only downloaded when this tab is opened
 
 /** People you blocked. Unblocking does not bring a friendship back (blocking removed it). */
@@ -52,7 +54,7 @@ function InstallRow({ notify }) {
 
 /** /settings: this device and this account, split into the same pill tabs the rest of the app uses. /settings/tuner opens on the Feed Tuner tab (routeTab). */
 export default function SettingsView({ me, notify, go, tab: routeTab }) {
-  const [tab, setTab] = useState(routeTab || 'account'); const [pw, setPw] = useState(false); const tuner = useFeedAlgo(me?.id);
+  const [tab, setTab] = useState(routeTab || 'account'); const [pw, setPw] = useState(false); const tuner = useFeedAlgo(me?.id); const [xmas, setXmas] = useXmasChoice();
   useEffect(() => { setTab((t) => routeTab || (t === 'tuner' ? 'account' : t)); }, [routeTab]);   // Back / Forward and links follow the address
   const open = (k) => { setTab(k); if (k === 'tuner') go('tuner'); else if (routeTab === 'tuner') go('settings'); };   // the Feed Tuner tab has its own address, so it can be linked to and survives a refresh
   const del = async () => {
@@ -65,6 +67,7 @@ export default function SettingsView({ me, notify, go, tab: routeTab }) {
     {tab === 'account' && <>
       <div className="panel sgroup"><div className="srow"><span className="sico"><SlidersHorizontal size={20} weight="bold" aria-hidden="true" /></span><div><b>Feed Tuner</b><small>{tuner.algo.chrono ? 'Your feed is newest first, with no algorithm. Turn the tuner back on any time.' : tuner.hasChosen ? `Your feed follows ${tuner.name}. Change what rises to the top, add topics, mute words.` : 'Tune your feed: choose what matters to you and sort your posts your way.'}</small></div><button type="button" className={tuner.hasChosen ? 'ghost sm' : 'primary sm'} onClick={() => open('tuner')}>{tuner.hasChosen ? 'Edit' : 'Set up'}</button></div></div>
       <div className="panel sgroup"><div className="srow"><span className="sico"><Article size={20} weight="bold" aria-hidden="true" /></span><div><b>Your posts</b><small>Find, open or delete everything you have posted, and see what is scheduled.</small></div><button type="button" className="ghost sm" onClick={() => go('content')}>Open</button></div></div>
+      {isXmas() && <div className="panel sgroup"><div className="srow"><span className="sico"><Snowflake size={20} weight="bold" aria-hidden="true" /></span><div><b>Christmas decorations</b><small>Lights, snow and Santa hats on this device, until 6 January.</small></div><button type="button" className={xmas ? 'ghost sm' : 'primary sm'} onClick={() => setXmas(!xmas)}>{xmas ? 'Turn off' : 'Turn on'}</button></div></div>}
       <div className="panel sgroup"><InstallRow notify={notify} /></div>
       <div className="panel sgroup"><div className="srow"><span className="sico"><LockKey size={20} weight="bold" aria-hidden="true" /></span><div><b>Password</b><small>Choose a new password for signing in.</small></div><button type="button" className="ghost sm" onClick={() => setPw(true)}>Change</button></div></div>
       <div className="panel sgroup sdanger"><div className="srow"><span className="sico"><Trash size={20} weight="bold" aria-hidden="true" /></span><div><b>Delete account</b><small>Removes your profile, posts, photos and messages for good.</small></div><button type="button" className="ghost sm danger" onClick={del}>Delete</button></div></div></>}
