@@ -1,6 +1,6 @@
-// Christmas decorations: a string of coloured lights, falling snowflakes, snow settled on the navigation and Santa hats on the logo and profile pictures.
+// Christmas decorations: a string of coloured lights, falling snowflakes, and snow settled on the navigation.
 // On by itself in season (lib/season.js); each device can switch it off in Settings. The art is in xmas.css, under html.xmas.
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { isXmas } from '../lib/season.js';
 import { isPreviewDoc } from './phoneView.js';
 import './xmas.css';
@@ -59,9 +59,34 @@ function Snow() {
   return <canvas ref={ref} className="xm-snow" aria-hidden="true" />;
 }
 
+// The string of lights. One bulb per socket (eight to a 192px stretch of wire, see xmas.css), each with its own colour and rhythm picked at random once, so it
+// twinkles like real lights. Colours never repeat next to each other. The rhythm is CSS (--a animation, --t seconds, --d a negative start so they begin mid-way).
+const SOCKETS = [8, 28, 56, 76, 104, 124, 152, 172];
+const TWINKLE = ['xm-tw1', 'xm-tw1', 'xm-tw1', 'xm-tw2', 'xm-tw3', 'xm-tw3', 'xm-tw4'];   // mostly soft fades, now and then a flicker or a blink
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+function makeBulbs(from, to, prev) {
+  const out = []; let last = prev;
+  for (let n = from; n < to; n++) {
+    const c = pick(['r', 'y', 'g', 'b'].filter((x) => x !== last)); last = c;
+    const a = pick(TWINKLE), t = a === 'xm-tw2' ? 4 + Math.random() * 5 : a === 'xm-tw4' ? 1.2 + Math.random() * 2.2 : 1.8 + Math.random() * 4;
+    out.push({ n, c, a, t: +t.toFixed(2), d: +(-Math.random() * t).toFixed(2), left: Math.floor(n / 8) * 192 + SOCKETS[n % 8] + 3 });
+  }
+  return out;
+}
+function Lights() {
+  const need = () => Math.ceil((window.innerWidth + 192) / 192) * 8;
+  const [bulbs, setBulbs] = useState(() => makeBulbs(0, need(), ''));
+  useEffect(() => {
+    const grow = () => setBulbs((b) => (need() > b.length ? [...b, ...makeBulbs(b.length, need(), b[b.length - 1]?.c)] : b));   // a wider window adds bulbs, the old ones keep their pattern
+    addEventListener('resize', grow); grow();
+    return () => removeEventListener('resize', grow);
+  }, []);
+  return (<div className="xm-lights" aria-hidden="true"><i className="xl-base" />{bulbs.map((b) => <span key={b.n} className={`xb c${b.c}`} style={{ left: b.left, '--a': b.a, '--t': `${b.t}s`, '--d': `${b.d}s`, '--e': b.a === 'xm-tw4' ? 'steps(1)' : 'ease-in-out' }} />)}</div>);
+}
+
 export default function Xmas() {
   const [on] = useXmasChoice();
   const show = on && isXmas() && !isPreviewDoc();   // the Customizer's phone preview is an iframe: no second layer of snow in it
   useEffect(() => { document.documentElement.classList.toggle('xmas', show); }, [show]);
-  return show ? <><div className="xm-lights" aria-hidden="true"><i /><i /><i /></div><Snow /></> : null;
+  return show ? <><Lights /><Snow /></> : null;
 }
